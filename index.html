@@ -1,0 +1,3441 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#16202b">
+<meta name="description" content="Join overlapping scroll screenshots into one tall image. Runs in your browser.">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png" type="image/png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Uma Snapshot">
+<title>Uma Snapshot</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@700;800&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* Layout idea: a control column beside a long result strip, seams marked in vermilion. */
+html, body { margin: 0; padding: 0; }
+body {
+  background: #e9edf1;
+  color: #16202b;
+  font: 400 16px/1.5 'IBM Plex Sans', system-ui, sans-serif;
+  -webkit-text-size-adjust: 100%;
+  color-scheme: light;
+}
+[hidden] { display: none !important; }
+main { max-width: 1040px; margin: 0 auto; padding: 24px 16px 56px; }
+h1 {
+  margin: 0 0 8px;
+  font: 800 clamp(30px, 7vw, 44px)/1.05 'Archivo', system-ui, sans-serif;
+  letter-spacing: -0.01em;
+  text-wrap: balance;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+h1 .logo { flex: none; width: clamp(40px, 9vw, 56px); height: auto; }
+.w-uma { background: linear-gradient(90deg, #f0a400, #ff6a1f 45%, #e8327f); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.w-snapshot { color: #6a46c9; }
+.lede { margin: 0 0 20px; max-width: 60ch; color: #40505f; }
+.layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+@media (min-width: 860px) {
+  .layout { grid-template-columns: 340px minmax(0, 1fr); align-items: start; }
+}
+.panel {
+  background: #ffffff;
+  border: 1px solid #cfd7df;
+  border-radius: 6px;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+.panel.over { outline: 3px dashed #e5532d; outline-offset: -6px; }
+h2 {
+  margin: 0;
+  font: 500 12px/1.2 'IBM Plex Mono', ui-monospace, monospace;
+  text-transform: uppercase;
+  letter-spacing: 0.09em;
+  color: #596675;
+}
+.row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.btn {
+  box-sizing: border-box;
+  min-height: 44px;
+  padding: 0 18px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font: 600 15px/1 'IBM Plex Sans', system-ui, sans-serif;
+  color: #16202b;
+  background: #ffffff;
+  border: 1.5px solid #16202b;
+  border-radius: 4px;
+  cursor: pointer;
+}
+.btn.primary { background: #16202b; color: #ffffff; }
+.btn:disabled { opacity: 0.4; cursor: default; }
+.share-big { display: flex; align-items: center; justify-content: center; gap: 12px; width: 100%; min-height: 60px; margin: 12px 0 4px; padding: 10px 18px; border: 0; border-radius: 14px; background: #5865f2; color: #ffffff; font: inherit; font-size: 20px; font-weight: 700; cursor: pointer; box-shadow: 0 4px 14px rgba(88, 101, 242, 0.35); }
+.share-big span { display: flex; flex-direction: column; align-items: flex-start; line-height: 1.15; }
+.share-big small { font-size: 13px; font-weight: 500; opacity: 0.9; }
+.share-big:active { transform: translateY(1px); background: #4752c4; }
+.copy-big { background: #16202b; box-shadow: 0 4px 14px rgba(22, 32, 43, 0.25); }
+.copy-big:active { background: #0b1118; }
+.copy-big.done { background: #1f8a4c; }
+.share-big:focus-visible { outline: 3px solid #16202b; outline-offset: 3px; }
+.btn:focus-visible, .vh:focus-visible + .btn, .rm:focus-visible, .check input:focus-visible {
+  outline: 3px solid #e5532d;
+  outline-offset: 2px;
+}
+.note { margin: 0; padding: 8px 10px; background: #fdeee9; border-left: 3px solid #e5532d; font-size: 14px; }
+.live { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; padding-top: 14px; border-top: 1px solid #cfd7df; }
+.live .btn.on { background: #a3250c; border-color: #a3250c; color: #ffffff; }
+.hint { margin: 0; font-size: 14px; color: #596675; }
+.strip {
+  list-style: none;
+  margin: 0;
+  padding: 0 0 8px;
+  display: flex;
+  gap: 10px;
+  overflow-x: auto;
+}
+.shot {
+  flex: 0 0 108px;
+  box-sizing: border-box;
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  background: #f4f6f8;
+  border: 1px solid #cfd7df;
+  border-radius: 4px;
+}
+.shot.skipped { opacity: 0.6; border-style: dashed; }
+.shot canvas { width: 100%; height: auto; display: block; border-radius: 2px; background: #cfd7df; }
+.meta { display: flex; align-items: baseline; gap: 6px; font: 400 11px/1.3 'IBM Plex Mono', ui-monospace, monospace; color: #40505f; }
+.idx {
+  flex: none;
+  min-width: 18px;
+  padding: 1px 0;
+  text-align: center;
+  font-weight: 500;
+  color: #ffffff;
+  background: #16202b;
+  border-radius: 2px;
+}
+.rm {
+  min-height: 36px;
+  font: 500 13px/1 'IBM Plex Sans', system-ui, sans-serif;
+  color: #16202b;
+  background: transparent;
+  border: 0;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.fname { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.fname label { font-size: 14px; font-weight: 600; }
+.fname input { flex: 1 1 200px; min-width: 0; min-height: 44px; padding: 0 12px; border: 1.5px solid #16202b; border-radius: 4px; font: inherit; background: #fff; color: #16202b; }
+.fname span { font-size: 15px; color: #596675; }
+.check { display: flex; gap: 10px; align-items: flex-start; font-size: 15px; min-height: 28px; cursor: pointer; }
+.check:has(input:disabled) { opacity: 0.5; cursor: default; }
+.check input { width: 20px; height: 20px; margin: 2px 0 0; accent-color: #16202b; flex: none; }
+.seg { display: grid; grid-template-columns: 1fr 1fr; border: 1.5px solid #16202b; border-radius: 4px; }
+.seg label { position: relative; cursor: pointer; }
+.seg span { display: flex; min-height: 44px; align-items: center; justify-content: center; font: 600 15px/1 'IBM Plex Sans', system-ui, sans-serif; }
+.seg input:checked + span { background: #16202b; color: #ffffff; }
+.seg input:focus-visible + span { outline: 3px solid #e5532d; outline-offset: 2px; }
+.result-head { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; }
+.status { margin: 0; min-height: 1.5em; color: #40505f; font-size: 15px; }
+.status.err { color: #a3250c; }
+.stats { margin: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 12px; }
+.stats div { border-top: 2px solid #16202b; padding-top: 6px; }
+.stats dt { font: 500 11px/1.2 'IBM Plex Mono', ui-monospace, monospace; text-transform: uppercase; letter-spacing: 0.08em; color: #596675; }
+.stats dd { margin: 4px 0 0; font: 500 17px/1.2 'IBM Plex Mono', ui-monospace, monospace; font-variant-numeric: tabular-nums; }
+.points summary { cursor: pointer; font-size: 15px; font-weight: 600; min-height: 32px; }
+.points ol { margin: 4px 0 10px; padding-left: 2em; font-size: 15px; }
+.points li span { float: right; font-variant-numeric: tabular-nums; }
+.points a { color: inherit; }
+.preview { background: #dde3e9; border: 1px solid #cfd7df; padding: 12px; }
+@media (min-width: 860px) { .preview { max-height: 78vh; overflow: auto; } }
+.frame { position: relative; display: block; max-width: 520px; margin: 0 auto; line-height: 0; }
+.frame.two { max-width: 1040px; }
+.frame img { width: 100%; height: auto; display: block; background: #ffffff; }
+.seam { position: absolute; height: 0; border-top: 2px dashed #e5532d; pointer-events: none; }
+.seam span {
+  position: absolute;
+  right: 0;
+  top: 0;
+  padding: 2px 6px;
+  font: 500 11px/1.3 'IBM Plex Mono', ui-monospace, monospace;
+  color: #ffffff;
+  background: #e5532d;
+}
+.empty { margin: 0; padding: 40px 12px; text-align: center; color: #596675; }
+@media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; } }
+</style>
+</head>
+<body>
+<main>
+  <h1><svg class="logo" width="52" height="52" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240"><defs><linearGradient id="w" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffc226"/><stop offset="0.45" stop-color="#ff8a3d"/><stop offset="1" stop-color="#ff4f9a"/></linearGradient></defs><rect x="8" y="8" width="224" height="224" rx="56" fill="#4a2a7a"/><rect x="22" y="22" width="196" height="196" rx="44" fill="none" stroke="#b9a3f0" stroke-width="4" stroke-dasharray="12 9" stroke-linecap="round"/><path d="M78 62 V128 a42 42 0 0 0 84 0 V62" fill="none" stroke="#fff" stroke-width="38" stroke-linecap="round"/><path d="M78 62 V128 a42 42 0 0 0 84 0 V62" fill="none" stroke="url(#w)" stroke-width="30" stroke-linecap="round"/><path d="M78 62 V128 a42 42 0 0 0 84 0 V62" fill="none" stroke="#fff" stroke-width="4" stroke-dasharray="9 8" stroke-linecap="round"/></svg><span><span class="w-uma">Uma</span> <span class="w-snapshot">Snapshot</span></span></h1>
+  <p class="lede">Join scrolling screenshots into one tall image. Rows that appear in more than one shot are kept once. Images are processed in this page and never uploaded.</p>
+
+  <div class="layout">
+    <section class="panel" id="drop" aria-labelledby="h-shots">
+      <h2 id="h-shots">Screenshots</h2>
+      <div class="row">
+        <input class="vh" id="file" type="file" accept="image/*" multiple>
+        <label class="btn primary" for="file">Upload screenshots</label>
+        <button class="btn" id="paste" type="button" hidden>Paste screenshot</button>
+        <button class="btn" id="clear" type="button">Clear all</button>
+      </div>
+      <div class="live" id="live" hidden>
+        <button class="btn" id="live-btn" type="button">Capture the game live</button>
+        <p class="hint" id="live-note" role="status" aria-live="polite"></p>
+      </div>
+      <p class="hint" id="strip-empty" hidden>No screenshots yet. Pick two or more that overlap, in any order.</p>
+      <p class="hint" id="how"></p>
+      <ol class="strip" id="strip" aria-label="Screenshots in top to bottom order"></ol>
+
+      <h2>Options</h2>
+      <div class="seg" role="radiogroup" aria-label="Layout">
+        <label><input class="vh" type="radio" name="cols" id="opt-cols1" checked><span>1 column</span></label>
+        <label><input class="vh" type="radio" name="cols" id="opt-cols2"><span>2 columns</span></label>
+      </div>
+      <label class="check" for="opt-frame"><input type="checkbox" id="opt-frame" checked><span>Keep the fixed header and footer</span></label>
+      <label class="check" for="opt-crop"><input type="checkbox" id="opt-crop" checked><span>Auto-crop to the dialog, from the green title bar to the last item</span></label>
+      <label class="check" for="opt-scroll"><input type="checkbox" id="opt-scroll" checked><span>Remove scrollbar marks</span></label>
+      <label class="check" for="opt-seams"><input type="checkbox" id="opt-seams" checked><span>Show seams in the preview</span></label>
+      <label class="check" for="opt-points"><input type="checkbox" id="opt-points" checked><span>Add effective skill points to the image</span></label>
+      <p class="hint">Scroll a little less than a full screen between shots so they overlap. Any order works.</p>
+    </section>
+
+    <section class="panel" aria-labelledby="h-result">
+      <div class="result-head">
+        <h2 id="h-result">Result</h2>
+        <div class="row"><button class="btn primary" id="save" type="button" disabled>Save PNG</button></div>
+      </div>
+      <div class="fname"><label for="fname">File name</label><input id="fname" type="text" value="stitched" autocomplete="off" autocapitalize="off" spellcheck="false"><span>.png</span></div>
+      <p class="hint" id="fname-note" hidden></p>
+      <button class="share-big" id="share" type="button" hidden><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" d="M12 15V3m0 0L7.5 7.5M12 3l4.5 4.5M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></svg><span>Share<small>Discord, texts and more</small></span></button>
+      <button class="share-big copy-big" id="copy" type="button" hidden><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2" fill="none" stroke="currentColor" stroke-width="2.2"/><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg><span id="copy-label">Copy image<small>Then paste it in your chat</small></span></button>
+      <p class="status" id="status" role="status" aria-live="polite">Reading screenshots</p>
+      <dl class="stats">
+        <div><dt>Shots used</dt><dd id="stat-shots">none</dd></div>
+        <div><dt>Output size</dt><dd id="stat-size">none</dd></div>
+        <div><dt>Repeats removed</dt><dd id="stat-removed">none</dd></div>
+        <div><dt>Effective skill points</dt><dd id="stat-points">none</dd></div>
+      </dl>
+      <p class="hint" id="points-note" hidden></p>
+      <details class="points" id="points-box" hidden>
+        <summary>Skills counted</summary>
+        <ol id="points-list"></ol>
+        <p class="hint">Full price of each skill, without hint discounts. Gold and evolved skills include the skills they are upgraded from. Negative skills count at the price of removing them. Costs come from <a href="https://github.com/alpha123/uma-tools">uma-tools</a>, a fan project.</p>
+      </details>
+      <div class="preview">
+        <p class="empty" id="empty">The stitched image appears here.</p>
+        <div class="frame" id="frame" hidden>
+          <img id="out" alt="Stitched screenshot, all shots joined into one tall image">
+          <div id="seam-layer"></div>
+        </div>
+      </div>
+    </section>
+  </div>
+</main>
+<script>
+function makeCanvas(w, h) {
+  var c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  return c;
+}
+
+// Copies one rectangle of a canvas to a new canvas, optionally at another size.
+function cropCanvas(src, sx, sy, sw, sh, w, h) {
+  var c = makeCanvas(w || sw, h || sh);
+  c.getContext('2d', { willReadFrequently: true }).drawImage(src, sx, sy, sw, sh, 0, 0, c.width, c.height);
+  return c;
+}
+
+var Stitch = (function () {
+  var LUMA_TOL = 10;
+  var ROW_FRAC = 0.01;
+  var FEAT_TOL = 4;
+  var LOOSE_TOL = 10;
+
+  function lumaFromRGBA(data, count) {
+    var out = new Uint8Array(count);
+    for (var i = 0, j = 0; i < count; i++, j += 4) {
+      out[i] = (data[j] * 77 + data[j + 1] * 150 + data[j + 2] * 29) >> 8;
+    }
+    return out;
+  }
+
+  // The scrolling area is the longest block of rows, from row top down, that differ between screenshots.
+  function detectViewport(lums, W, H, top) {
+    var n = lums.length;
+    var rowDiff = new Float32Array(H);
+    // Animated game backgrounds (confetti, moving scenery) can show at the sides; they are not scrolled content.
+    var edge = Math.round(W * 0.05);
+    for (var a = 0; a < n; a++) {
+      for (var b = a + 1; b < n; b++) {
+        var A = lums[a];
+        var B = lums[b];
+        for (var y = 0; y < H; y++) {
+          var base = y * W;
+          var cnt = 0;
+          for (var x = edge; x < W - edge; x++) {
+            var d = A[base + x] - B[base + x];
+            if (d > LUMA_TOL || d < -LUMA_TOL) cnt++;
+          }
+          var f = cnt / (W - 2 * edge);
+          if (f > rowDiff[y]) rowDiff[y] = f;
+        }
+      }
+    }
+    var gap = Math.max(40, Math.round(H * 0.03));
+    var runs = [];
+    var start = -1;
+    for (var r = top || 0; r < H; r++) {
+      if (rowDiff[r] > ROW_FRAC) {
+        if (start < 0) start = r;
+      } else if (start >= 0) {
+        runs.push([start, r]);
+        start = -1;
+      }
+    }
+    if (start >= 0) runs.push([start, H]);
+    var merged = [];
+    runs.forEach(function (run) {
+      var last = merged[merged.length - 1];
+      if (last && run[0] - last[1] <= gap) last[1] = run[1];
+      else merged.push([run[0], run[1]]);
+    });
+    var best = null;
+    merged.forEach(function (m) {
+      if (!best || m[1] - m[0] > best[1] - best[0]) best = m;
+    });
+    if (!best || best[1] - best[0] < H * 0.1) return null;
+    return { vt: best[0], vb: panelEnd(lums, W, best[0], best[1]) };
+  }
+
+  // The Close button right below the list looks different while the mouse is on it, so it can seem to scroll too.
+  // The list ends where all screenshots show the same white strip above that button. The list itself is a bit darker.
+  function panelEnd(lums, W, vt, vb) {
+    var x0 = Math.round(W * 0.06);
+    var x1 = Math.round(W * 0.94);
+    var need = Math.max(4, Math.round(W * 0.015));
+    var run = 0;
+    for (var y = vt + Math.round(W * 0.2); y < vb; y++) {
+      var white = lums.every(function (l) {
+        var n = 0;
+        for (var x = x0; x < x1; x++) if (l[y * W + x] > 247) n++;
+        return n > (x1 - x0) * 0.98;
+      });
+      run = white ? run + 1 : 0;
+      if (run === need) return y + 1 - need;
+    }
+    return vb;
+  }
+
+  // One row becomes F numbers: the average brightness of F vertical bands.
+  function rowFeatures(lum, W, vt, vb, F) {
+    var vh = vb - vt;
+    var out = new Float32Array(vh * F);
+    var edges = new Int32Array(F + 1);
+    for (var k = 0; k <= F; k++) edges[k] = Math.floor((k * W) / F);
+    for (var y = 0; y < vh; y++) {
+      var base = (vt + y) * W;
+      for (var c = 0; c < F; c++) {
+        var s = 0;
+        var from = edges[c];
+        var to = edges[c + 1];
+        for (var x = from; x < to; x++) s += lum[base + x];
+        out[y * F + c] = s / (to - from);
+      }
+    }
+    return out;
+  }
+
+  // Finds d such that row (y + d) of A matches row y of B. B is then d rows further down the page.
+  // Live capture already knows d to within a few rows, and passes it as guess.
+  function bestShift(FA, FB, vh, F, minOverlap, tol, guess) {
+    var limit = (tol || FEAT_TOL) * F;
+    var ratios = [];
+    var bestRatio = 2;
+    var bestD = -1;
+    for (var d = 0; d <= vh - minOverlap; d++) {
+      var n = vh - d;
+      var mism = 0;
+      for (var y = 0; y < n; y++) {
+        var ia = (y + d) * F;
+        var ib = y * F;
+        var s = 0;
+        for (var k = 0; k < F; k++) {
+          var df = FA[ia + k] - FB[ib + k];
+          s += df < 0 ? -df : df;
+          if (s > limit) break;
+        }
+        if (s > limit) mism++;
+      }
+      var ratio = mism / n;
+      ratios.push(ratio);
+      if (ratio < bestRatio - 1e-9 && !(Math.abs(d - guess) > 6)) {
+        bestRatio = ratio;
+        bestD = d;
+      }
+    }
+    var sorted = ratios.slice().sort(function (p, q) { return p - q; });
+    return { d: bestD, ratio: bestRatio, median: sorted[sorted.length >> 1] };
+  }
+
+  function accepted(r) {
+    return r.d > 0 && r.ratio <= 0.25 && r.ratio <= 0.6 * r.median;
+  }
+
+  // Columns where aligned screenshots keep disagreeing over a long vertical run: a scrollbar.
+  function detectScrollbar(lums, W, vt, vb, order, offsets) {
+    var vh = vb - vt;
+    var minRun = Math.max(30, Math.round(vh * 0.05));
+    var best = new Int32Array(W);
+    var cur = new Int32Array(W);
+    for (var p = 0; p < order.length; p++) {
+      for (var q = p + 1; q < order.length; q++) {
+        var ia = order[p];
+        var ib = order[q];
+        var d = offsets[ib] - offsets[ia];
+        var n = vh - d;
+        if (d <= 0 || n < minRun) continue;
+        var A = lums[ia];
+        var B = lums[ib];
+        cur.fill(0);
+        for (var y = 0; y < n; y++) {
+          var ra = (vt + y + d) * W;
+          var rb = (vt + y) * W;
+          for (var x = 0; x < W; x++) {
+            var df = A[ra + x] - B[rb + x];
+            if (df > 40 || df < -40) {
+              cur[x]++;
+              if (cur[x] > best[x]) best[x] = cur[x];
+            } else {
+              cur[x] = 0;
+            }
+          }
+        }
+      }
+    }
+    // When the handles sit clear of the overlap, the shots agree there. The bar's own look gives it away instead.
+    for (var e = Math.floor(W * 0.9); e < W; e++) {
+      if (best[e] < minRun && order.every(function (i) { return isBarColumn(lums[i], W, vt, vb, e); })) best[e] = minRun;
+    }
+    var groups = [];
+    var maxW = Math.max(4, Math.round(W * 0.04));
+    var lo = -1;
+    var hi = -1;
+    for (var c = 0; c < W; c++) {
+      if (best[c] >= minRun) {
+        if (lo >= 0 && c - hi <= 3) {
+          hi = c;
+        } else {
+          if (lo >= 0) groups.push({ lo: lo, hi: hi });
+          lo = c;
+          hi = c;
+        }
+      }
+    }
+    if (lo >= 0) groups.push({ lo: lo, hi: hi });
+    return groups.filter(function (g) { return g.hi - g.lo + 1 <= maxW; });
+  }
+
+  // True when column x of one shot is mostly a scrollbar: a light track holding one long dark handle.
+  function isBarColumn(lum, W, vt, vb, x) {
+    var vh = vb - vt;
+    var hist = new Int32Array(256);
+    for (var y = vt; y < vb; y++) hist[Math.round(lum[y * W + x])]++;
+    function near(v) {
+      var n = 0;
+      for (var k = Math.max(0, v - 3); k <= Math.min(255, v + 3); k++) n += hist[k];
+      return n;
+    }
+    function peak(skip) {
+      var b = -1;
+      for (var v = 0; v < 256; v++) if ((skip < 0 || Math.abs(v - skip) > 40) && (b < 0 || hist[v] > hist[b])) b = v;
+      return b;
+    }
+    var a = peak(-1);
+    var b = peak(a);
+    if (b < 0 || near(b) < vh * 0.03 || near(a) + near(b) < vh * 0.85) return false;
+    var handle = Math.min(a, b);
+    var run = 0;
+    var longest = 0;
+    for (var r = vt; r < vb; r++) {
+      run = Math.abs(lum[r * W + x] - handle) <= 3 ? run + 1 : 0;
+      if (run > longest) longest = run;
+    }
+    return longest > near(handle) * 0.9;
+  }
+
+  // Average strength of vertical edges in each column. Scrolling does not change it much,
+  // so it lets us line up shots that were captured with slightly different rectangles.
+  function edgeProfile(lum, W, H) {
+    var p = new Float32Array(W);
+    var rows = 0;
+    for (var y = 0; y < H; y += 2) {
+      var base = y * W;
+      for (var x = 1; x < W; x++) {
+        var d = lum[base + x] - lum[base + x - 1];
+        p[x] += d < 0 ? -d : d;
+      }
+      rows++;
+    }
+    for (var k = 0; k < W; k++) p[k] /= rows || 1;
+    return p;
+  }
+
+  // Sideways position of a shot's left edge in the first shot's coordinates, found by correlating edge profiles.
+  function findOffset(ref, prof, maxShift) {
+    var W0 = ref.length;
+    var Wi = prof.length;
+    var minOverlap = Math.round(0.6 * Math.min(W0, Wi));
+    var best = 0;
+    var bestScore = -2;
+    for (var o = -maxShift; o <= maxShift; o++) {
+      var from = Math.max(0, o);
+      var to = Math.min(W0, o + Wi);
+      var n = to - from;
+      if (n < minOverlap) continue;
+      var ma = 0;
+      var mb = 0;
+      for (var x = from; x < to; x++) {
+        ma += ref[x];
+        mb += prof[x - o];
+      }
+      ma /= n;
+      mb /= n;
+      var sab = 0;
+      var saa = 0;
+      var sbb = 0;
+      for (var x2 = from; x2 < to; x2++) {
+        var a = ref[x2] - ma;
+        var b = prof[x2 - o] - mb;
+        sab += a * b;
+        saa += a * a;
+        sbb += b * b;
+      }
+      var score = saa > 0 && sbb > 0 ? sab / Math.sqrt(saa * sbb) : 0;
+      if (score > bestScore + 1e-9 || (Math.abs(score - bestScore) <= 1e-9 && Math.abs(o) < Math.abs(best))) {
+        bestScore = score;
+        best = o;
+      }
+    }
+    return { o: best, score: bestScore };
+  }
+
+  // Up or down position of a shot's fixed header, found by counting rows that match the first shot exactly.
+  // Only small shifts are tried, so a real scroll is never mistaken for a different crop.
+  function findRowShift(ref, Wr, Hr, lum, Wi, Hi, oi, L, R) {
+    var maxDy = Math.round(0.05 * Hr);
+    var y0 = Math.round(0.12 * Hr);
+    var y1 = Math.round(0.5 * Hr);
+    var band = y1 - y0;
+    var counts = {};
+    var best = 0;
+    var bestCount = -1;
+    for (var d = -maxDy; d <= maxDy; d++) {
+      var cnt = 0;
+      for (var y = y0; y < y1; y++) {
+        var yi = y + d;
+        if (yi < 0 || yi >= Hi) continue;
+        var sum = 0;
+        var k = 0;
+        for (var x = L; x < R; x += 3) {
+          var a = ref[y * Wr + x] - lum[yi * Wi + (x - oi)];
+          sum += a < 0 ? -a : a;
+          k++;
+        }
+        if (k && sum / k < 3) cnt++;
+      }
+      counts[d] = cnt;
+      if (cnt > bestCount || (cnt === bestCount && Math.abs(d) < Math.abs(best))) {
+        bestCount = cnt;
+        best = d;
+      }
+    }
+    if (best !== 0 && bestCount >= 0.15 * band && bestCount >= counts[0] + 0.08 * band) return best;
+    return 0;
+  }
+
+  // Decides how to bring shots of different sizes into one frame.
+  // Returns { W, H, crops: [{ sx, sy }] }, or { W, H } when shots only need scaling, or { error }.
+  function fitPlan(lums, widths, heights) {
+    var n = lums.length;
+    var W0 = widths[0];
+    var H0 = heights[0];
+    var close = true;
+    var sameShape = true;
+    for (var i = 0; i < n; i++) {
+      if (Math.abs(widths[i] - W0) > 0.12 * W0 || Math.abs(heights[i] - H0) > 0.12 * H0) close = false;
+      if (Math.abs(Math.round((heights[i] * W0) / widths[i]) - H0) > 1) sameShape = false;
+    }
+    if (!close) {
+      if (sameShape) return { W: W0, H: H0 };
+      return { error: 'These screenshots differ too much in size. Capture them at the same zoom level, with rectangles of similar size.' };
+    }
+    var profiles = lums.map(function (l, k) { return edgeProfile(l, widths[k], heights[k]); });
+    var maxShift = Math.round(0.12 * W0);
+    var offsets = [0];
+    for (var j = 1; j < n; j++) {
+      var f = findOffset(profiles[0], profiles[j], maxShift);
+      offsets.push(f.score < 0.3 ? 0 : f.o);
+    }
+    var L = Math.max.apply(null, offsets);
+    var R = Math.min.apply(null, offsets.map(function (o, k) { return o + widths[k]; }));
+    var Wc = R - L;
+    if (Wc < 0.5 * W0) return { error: 'These screenshots do not line up sideways. Capture the same area each time.' };
+    var dys = [0];
+    for (var q = 1; q < n; q++) {
+      dys.push(findRowShift(lums[0], W0, H0, lums[q], widths[q], heights[q], offsets[q], L, R));
+    }
+    var top = Math.max.apply(null, dys.map(function (dy) { return -dy; }));
+    var bottom = Math.min.apply(null, dys.map(function (dy, k) { return heights[k] - dy; }));
+    var Hc = bottom - top;
+    if (Hc < 0.5 * H0) return { error: 'These screenshots do not line up vertically. Capture the same area each time.' };
+    var crops = offsets.map(function (o, idx) { return { sx: L - o, sy: top + dys[idx] }; });
+    return { W: Wc, H: Hc, crops: crops };
+  }
+
+  // lums: one brightness plane per screenshot, all W by H. tick reports progress and lets the page breathe.
+  // area is the scrolling area when it is already known. Then a single screenshot is a valid result too.
+  // spots holds { scroll, pos } for screenshots from live capture: the scroll they belong to and the position in it.
+  async function analyzeAt(lums, W, H, tick, tol, area, spots) {
+    var n = lums.length;
+    await tick('Finding the scrolling area');
+    var vp = area || detectViewport(lums, W, H);
+    if (!vp) {
+      return { error: 'No scrolling area found. Check that the screenshots show different parts of the same page.' };
+    }
+    var vt = vp.vt;
+    var vb = vp.vb;
+    var vh = vb - vt;
+    var F = Math.min(128, W);
+    var feats = lums.map(function (l) { return rowFeatures(l, W, vt, vb, F); });
+    var minOverlap = Math.max(8, Math.round(vh * 0.08));
+
+    var res = {};
+    for (var i = 0; i < n; i++) {
+      for (var j = 0; j < n; j++) {
+        if (i === j) continue;
+        await tick('Comparing screenshot ' + (i + 1) + ' with ' + (j + 1));
+        var known = spots[i] && spots[j] && spots[i].scroll === spots[j].scroll;
+        res[i * n + j] = bestShift(feats[i], feats[j], vh, F, minOverlap, tol, known ? spots[j].pos - spots[i].pos : undefined);
+      }
+    }
+
+    var dup = new Array(n).fill(false);
+    for (var a = 0; a < n; a++) {
+      for (var b = a + 1; b < n; b++) {
+        var r0 = res[a * n + b];
+        if (r0.d === 0 && r0.ratio < 0.02) dup[b] = true;
+      }
+    }
+
+    var edges = [];
+    for (var u = 0; u < n; u++) {
+      for (var v = u + 1; v < n; v++) {
+        if (dup[u] || dup[v]) continue;
+        var fw = res[u * n + v];
+        var bw = res[v * n + u];
+        var okF = accepted(fw);
+        var okB = accepted(bw);
+        if (okF && (!okB || fw.ratio <= bw.ratio)) edges.push({ i: u, j: v, d: fw.d, ratio: fw.ratio });
+        else if (okB) edges.push({ i: v, j: u, d: bw.d, ratio: bw.ratio });
+      }
+    }
+
+    // Largest connected group of screenshots that overlap each other.
+    var comp = new Array(n).fill(-1);
+    var comps = [];
+    for (var s0 = 0; s0 < n; s0++) {
+      if (dup[s0] || comp[s0] >= 0) continue;
+      var id = comps.length;
+      var stack = [s0];
+      var members = [];
+      comp[s0] = id;
+      while (stack.length) {
+        var cur = stack.pop();
+        members.push(cur);
+        edges.forEach(function (e) {
+          var other = e.i === cur ? e.j : e.j === cur ? e.i : -1;
+          if (other >= 0 && comp[other] < 0) {
+            comp[other] = id;
+            stack.push(other);
+          }
+        });
+      }
+      comps.push(members.sort(function (p, q) { return p - q; }));
+    }
+    var main = comps[0];
+    comps.forEach(function (c) { if (c.length > main.length) main = c; });
+    if (main.length < 2 && !area) {
+      return { error: 'No overlap found between these screenshots. Scroll less than a full screen between shots.' };
+    }
+
+    // Place screenshots one by one, always using the most reliable overlap.
+    var offsets = {};
+    offsets[main[0]] = 0;
+    for (;;) {
+      var bestEdge = null;
+      edges.forEach(function (e) {
+        if ((e.i in offsets) !== (e.j in offsets) && (!bestEdge || e.ratio < bestEdge.ratio)) bestEdge = e;
+      });
+      if (!bestEdge) break;
+      if (bestEdge.i in offsets) offsets[bestEdge.j] = offsets[bestEdge.i] + bestEdge.d;
+      else offsets[bestEdge.i] = offsets[bestEdge.j] - bestEdge.d;
+    }
+    var placed = Object.keys(offsets).map(Number);
+    var minOff = Math.min.apply(null, placed.map(function (k) { return offsets[k]; }));
+    placed.forEach(function (k) { offsets[k] -= minOff; });
+    placed.sort(function (p, q) { return offsets[p] - offsets[q] || p - q; });
+
+    var skipped = [];
+    for (var t = 0; t < n; t++) {
+      if (dup[t]) skipped.push({ index: t, reason: 'duplicate' });
+      else if (placed.indexOf(t) < 0) skipped.push({ index: t, reason: 'no overlap' });
+    }
+    var scrollbar = detectScrollbar(lums, W, vt, vb, placed, offsets);
+    return { vt: vt, vb: vb, order: placed, offsets: offsets, skipped: skipped, scrollbar: scrollbar };
+  }
+
+  // Exact screenshots are matched strictly first. Captures that were resized or scrolled by fractions of a pixel
+  // differ slightly, so if some shot finds no overlap the match is retried with more tolerance.
+  async function analyzeList(lums, W, H, tick, area, spots) {
+    var strict = await analyzeAt(lums, W, H, tick, FEAT_TOL, area, spots);
+    var lost = strict.error || strict.skipped.some(function (s) { return s.reason === 'no overlap'; });
+    if (!lost) return strict;
+    var loose = await analyzeAt(lums, W, H, tick, LOOSE_TOL, area, spots);
+    if (loose.error) return strict;
+    if (strict.error || loose.order.length > strict.order.length) return loose;
+    return strict;
+  }
+
+  // The highlighted tab of the dialog (Skills, Inspiration or Career Info): one green button about a third as wide
+  // as the screenshot. Returns its rows and the column of its center, or null.
+  function findTab(canvas) {
+    var W = canvas.width;
+    var H = canvas.height;
+    var d = canvas.getContext('2d').getImageData(0, 0, W, H).data;
+    var need = Math.max(4, Math.round(W * 0.03));
+    var slack = Math.max(2, Math.round(W * 0.03)); // the gaps that the letters leave in the green
+    var top = -1;
+    var from = 0;
+    var to = 0;
+    for (var y = 0; y <= H; y++) {
+      var bestFrom = 0;
+      var bestTo = 0;
+      var start = -1;
+      var last = -1;
+      for (var x = 0; y < H && x < W; x++) {
+        if (!isGreen(d, (y * W + x) * 4)) continue;
+        if (start < 0 || x - last > slack) start = x;
+        last = x;
+        if (last - start > bestTo - bestFrom) {
+          bestFrom = start;
+          bestTo = last;
+        }
+      }
+      var wide = bestTo - bestFrom;
+      var isTab = wide > W * 0.2 && wide < W * 0.4;
+      if (isTab && top >= 0 && Math.abs(bestFrom + bestTo - from - to) < W * 0.04) continue;
+      if (top >= 0 && y - top >= need) return { top: top, bottom: y, center: (from + to) / 2, wide: to - from };
+      top = isTab ? y : -1;
+      from = bestFrom;
+      to = bestTo;
+    }
+    return null;
+  }
+
+  // Lines up screenshots that were cut out by hand, each a little differently. The part between the title and the tabs
+  // looks the same in all of them, so every shot is moved until that part matches the first shot.
+  // Returns { W, H, canvases }, or null when the shots do not show that part or do not match.
+  function alignDialogs(canvases, lums) {
+    var tabs = canvases.map(findTab);
+    if (!tabs.every(function (t) { return t && Math.abs(t.wide - tabs[0].wide) < tabs[0].wide * 0.15; })) return null;
+    var spots = [{ x: 0, y: 0 }];
+    for (var i = 1; i < canvases.length; i++) {
+      var spot = matchHeader(canvases[0], lums[0], tabs[0].top, canvases[i], lums[i], tabs[i].top);
+      if (!spot) return null;
+      spots.push(spot);
+    }
+    // Spot is where a shot's own corner lies in the first shot.
+    var left = Math.max.apply(null, spots.map(function (s) { return s.x; }));
+    var right = Math.min.apply(null, spots.map(function (s, k) { return s.x + canvases[k].width; }));
+    var bottom = Math.min.apply(null, spots.map(function (s, k) { return s.y + canvases[k].height; }));
+    // A shot that starts lower gets its missing first rows from the one that starts highest.
+    var high = spots.reduce(function (m, s, k) { return s.y < spots[m].y ? k : m; }, 0);
+    var top = spots[high].y;
+    if (right - left < 0.7 * canvases[0].width || bottom < tabs[0].bottom + 0.1 * canvases[0].width) return null;
+    var out = canvases.map(function (c, k) {
+      if (left === spots[k].x && top === spots[k].y && right - left === c.width && bottom - top === c.height) return c;
+      var o = makeCanvas(right - left, bottom - top);
+      var ctx = o.getContext('2d', { willReadFrequently: true });
+      if (spots[k].y > top) ctx.drawImage(canvases[high], spots[high].x - left, 0);
+      ctx.drawImage(c, spots[k].x - left, spots[k].y - top);
+      return o;
+    });
+    return { W: right - left, H: bottom - top, canvases: out, aligned: true };
+  }
+
+  // Where the top left corner of shot b lies in shot a, or null when they do not match.
+  function matchHeader(a, la, tabA, b, lb, tabB) {
+    var Wa = a.width;
+    var Wb = b.width;
+    var x0 = Math.round(Wa * 0.1);
+    var x1 = Math.round(Wa * 0.9);
+    var y1 = tabA - Math.round(Wa * 0.02);
+    var y0 = Math.max(3, y1 - Math.round(Wa * 0.32), y1 - tabB + 6);
+    if (y1 - y0 < Wa * 0.08) return null;
+    var reach = Math.round(Wa * 0.15);
+    // Every third pixel finds the place, and a closer look around it makes it exact.
+    function difference(dx, dy, step, limit) {
+      var sum = 0;
+      var n = 0;
+      var from = Math.max(x0, dx);
+      var to = Math.min(x1, dx + Wb);
+      if (to - from < (x1 - x0) * 0.7) return Infinity;
+      for (var y = y0; y < y1; y += step) {
+        var ra = y * Wa;
+        var rb = (y - dy) * Wb - dx;
+        if (y - dy < 0) return Infinity;
+        for (var x = from; x < to; x += step) {
+          var df = la[ra + x] - lb[rb + x];
+          sum += df < 0 ? -df : df;
+          n++;
+        }
+        if (sum > limit * ((to - from) / step) * ((y1 - y0) / step)) return Infinity;
+      }
+      return sum / n;
+    }
+    var best = null;
+    var least = Infinity;
+    var guess = tabA - tabB;
+    for (var dy = guess - 3; dy <= guess + 3; dy++) {
+      for (var dx = -reach; dx <= reach; dx++) {
+        var v = difference(dx, dy, 3, least);
+        if (v < least) {
+          least = v;
+          best = { x: dx, y: dy };
+        }
+      }
+    }
+    return best && difference(best.x, best.y, 1, 255) < 8 ? best : null;
+  }
+
+  // Sorts the screenshots by highlighted tab, left to right. Returns null unless every screenshot shows the tab row
+  // in the same place and at least two different tabs are highlighted.
+  function groupByTab(canvases) {
+    var W = canvases[0].width;
+    var groups = [];
+    var top = Infinity;
+    var bottom = 0;
+    for (var i = 0; i < canvases.length; i++) {
+      var tab = findTab(canvases[i]);
+      if (!tab) return null;
+      top = Math.min(top, tab.top);
+      bottom = Math.max(bottom, tab.bottom);
+      if (bottom - top > (tab.bottom - tab.top) * 1.5) return null;
+      var group = groups.find(function (g) { return Math.abs(g.center - tab.center) < W * 0.1; });
+      if (group) group.members.push(i);
+      else groups.push({ center: tab.center, members: [i] });
+    }
+    if (groups.length < 2) return null;
+    groups.sort(function (p, q) { return p.center - q.center; });
+    return { top: top, bottom: bottom, groups: groups };
+  }
+
+  // Stitches the screenshots of each tab on their own. sections holds one result per tab, and the other fields
+  // cover all of them. Screenshots from a single tab are stitched as one list.
+  async function analyze(canvases, lums, W, H, tick, spots) {
+    spots = spots || [];
+    var tabs = groupByTab(canvases);
+    if (!tabs) return analyzeList(lums, W, H, tick, null, spots);
+    // The list panel sits in the same place on every tab, so all screenshots together show where it is.
+    var area = detectViewport(lums, W, H, tabs.bottom);
+    if (!area) return { error: 'No scrolling area found. Check that the screenshots show the whole dialog.' };
+    var all = { vt: area.vt, vb: area.vb, order: [], offsets: {}, skipped: [], sections: [], tabTop: tabs.top };
+    for (var g = 0; g < tabs.groups.length; g++) {
+      var members = tabs.groups[g].members;
+      var an = await analyzeList(members.map(function (i) { return lums[i]; }), W, H, tick, area, members.map(function (i) { return spots[i]; }));
+      var order = an.order.map(function (k) { return members[k]; });
+      an.order.forEach(function (k) { all.offsets[members[k]] = an.offsets[k]; });
+      an.skipped.forEach(function (s) { all.skipped.push({ index: members[s.index], reason: s.reason }); });
+      all.order = all.order.concat(order);
+      all.sections.push({ order: order, scrollbar: an.scrollbar, center: tabs.groups[g].center / W });
+    }
+    return all;
+  }
+
+  // Auto-crop helpers. They look for the lime green title bar of the dialog.
+  function isGreen(d, i) {
+    return d[i + 1] > 150 && d[i + 1] - d[i + 2] > 70 && d[i + 1] - d[i] > 15;
+  }
+
+  // Share of the sampled pixels in row y, between fractions from and to of the width, that pass the test.
+  function rowShare(d, W, y, from, to, step, test) {
+    var hits = 0;
+    var n = 0;
+    for (var x = Math.floor(W * from); x < Math.floor(W * to); x += step) {
+      if (test(d, (y * W + x) * 4)) hits++;
+      n++;
+    }
+    return hits / n;
+  }
+
+  // First row of the title bar inside rows [0, limit) of a canvas, or -1.
+  function findTitleTop(canvas, limit) {
+    var W = canvas.width;
+    var h = Math.min(limit, canvas.height);
+    if (h < 10) return -1;
+    var d = canvas.getContext('2d').getImageData(0, 0, W, h).data;
+    var step = Math.max(2, Math.floor(W / 200));
+    var green = new Uint8Array(h);
+    for (var y = 0; y < h; y++) green[y] = rowShare(d, W, y, 0.15, 0.85, step, isGreen) > 0.6 ? 1 : 0;
+    // The bar must be tall: about 6.5 percent of the width, with a few gaps allowed for the title text.
+    var run = Math.max(8, Math.round(W * 0.065));
+    var count = 0;
+    for (var k = 0; k < Math.min(run, h); k++) count += green[k];
+    for (var s = 0; s + run <= h; s++) {
+      if (green[s] && count >= run * 0.85) return s;
+      count -= green[s];
+      if (s + run < h) count += green[s + run];
+    }
+    return -1;
+  }
+
+  // Last row in rows [y0, y0 + h) of a context that differs from the row's own panel color, or -1.
+  function lastInkRow(ctx, W, y0, h) {
+    if (h < 1) return -1;
+    var d = ctx.getImageData(0, y0, W, h).data;
+    var rx = Math.floor(W * 0.04);
+    var x0 = Math.floor(W * 0.06);
+    var x1 = Math.floor(W * 0.94);
+    for (var y = h - 1; y >= 0; y -= 1) {
+      var rb = y * W * 4;
+      var r0 = d[rb + rx * 4];
+      var g0 = d[rb + rx * 4 + 1];
+      var b0 = d[rb + rx * 4 + 2];
+      for (var x = x0; x < x1; x += 2) {
+        var i = rb + x * 4;
+        if (Math.abs(d[i] - r0) > 10 || Math.abs(d[i + 1] - g0) > 10 || Math.abs(d[i + 2] - b0) > 10) return y;
+      }
+    }
+    return -1;
+  }
+
+  function nearWhite(d, i) {
+    var r = d[i];
+    var g = d[i + 1];
+    var b = d[i + 2];
+    var mn = Math.min(r, g, b);
+    return mn > 225 && Math.max(r, g, b) - mn < 22;
+  }
+
+  // Rows of white space to keep below the list: about 60% of the gap between the list panel and the Close button.
+  function footerKeep(canvas, vb) {
+    var W = canvas.width;
+    var h = canvas.height - vb;
+    if (h < 4) return 0;
+    var d = canvas.getContext('2d').getImageData(0, vb, W, h).data;
+    var start = -1;
+    for (var y = 0; y < h; y++) {
+      var frac = rowShare(d, W, y, 0.3, 0.7, 2, nearWhite);
+      if (start < 0 && frac > 0.9) start = y;
+      else if (start >= 0 && frac < 0.6) return start + Math.round((y - start) * 0.6);
+    }
+    // No Close button in this shot: keep a small white margin if there is one.
+    return start >= 0 ? Math.min(h, start + Math.round(W * 0.04)) : 0;
+  }
+
+  // Left and right crop that puts the dialog's white frame at both edges, centered on the title text.
+  // If a capture cut into one side, the other side is trimmed to match so the result stays symmetric.
+  function sideCrop(canvas) {
+    var W = canvas.width;
+    var H = canvas.height;
+    var d = canvas.getContext('2d').getImageData(0, 0, W, H).data;
+    var barH = 0;
+    while (barH < H && rowShare(d, W, barH, 0.3, 0.7, 2, isGreen) >= 0.4) barH++;
+    if (barH < 6) return null;
+    var lo = W;
+    var hi = -1;
+    for (var ty = Math.floor(barH * 0.15); ty < Math.ceil(barH * 0.85); ty++) {
+      for (var tx = Math.floor(W * 0.08); tx < Math.ceil(W * 0.92); tx++) {
+        var j = (ty * W + tx) * 4;
+        if (d[j] > 235 && d[j + 1] > 235 && d[j + 2] > 235) {
+          if (tx < lo) lo = tx;
+          if (tx > hi) hi = tx;
+        }
+      }
+    }
+    if (hi < 0) return null;
+    var c = (lo + hi + 1) / 2;
+    var y0 = barH + Math.round(W * 0.05);
+    if (H - y0 < 20) return null;
+    function frac(x) {
+      var n = 0;
+      var m = 0;
+      for (var yy = y0; yy < H; yy += 2) {
+        if (nearWhite(d, (yy * W + x) * 4)) n++;
+        m++;
+      }
+      return n / m;
+    }
+    var reach = Math.floor(W * 0.15);
+    var left = 0;
+    if (frac(0) <= 0.8) {
+      for (var a = 1; a < reach; a++) if (frac(a) > 0.8) { left = a; break; }
+    }
+    var right = W;
+    if (frac(W - 1) <= 0.8) {
+      for (var b = W - 2; b > W - 1 - reach; b -= 1) if (frac(b) > 0.8) { right = b + 1; break; }
+    }
+    var half = Math.min(c - left, right - c);
+    var sx = Math.max(0, Math.round(c - half));
+    var ex = Math.min(W, Math.round(c + half));
+    if (ex - sx < 0.7 * W) return null;
+    return { sx: sx, w: ex - sx };
+  }
+
+  // Middle of the blank strip closest to row ideal, searching rows [from, to), or -1. A split there never cuts an item.
+  // Rows between items differ least from a single color. Rows inside items differ more, if only at the item edges.
+  function findRowGap(canvas, from, to, ideal) {
+    var W = canvas.width;
+    var h = to - from;
+    if (h < 1) return -1;
+    var d = canvas.getContext('2d').getImageData(0, from, W, h).data;
+    var ref = 0;
+    function differs(p, i) {
+      return Math.abs(p[i] - p[ref]) > 5 || Math.abs(p[i + 1] - p[ref + 1]) > 5 || Math.abs(p[i + 2] - p[ref + 2]) > 5;
+    }
+    var ink = [];
+    for (var r = 0; r < h; r++) {
+      ref = (r * W + Math.floor(W * 0.04)) * 4;
+      ink.push(rowShare(d, W, r, 0.06, 0.94, 1, differs));
+    }
+    var need = Math.max(3, Math.round(W * 0.005));
+    // Most ink in any strip of the needed height; the lowest value marks the truly blank strips.
+    var strips = [];
+    for (var s = 0; s + need <= h; s++) strips.push(Math.max.apply(null, ink.slice(s, s + need)));
+    var least = strips.reduce(function (m, v) { return Math.min(m, v); }, 1);
+    if (least > 0.05) return -1;
+    var best = -1;
+    for (var y = 0; y < strips.length; y++) {
+      if (strips[y] > least + 0.003) continue;
+      var start = y;
+      while (y < strips.length && strips[y] <= least + 0.003) y++;
+      var mid = from + ((start + y - 1 + need) >> 1);
+      if (best < 0 || Math.abs(mid - ideal) < Math.abs(best - ideal)) best = mid;
+    }
+    return best;
+  }
+
+  // Middle of the blank strip above each legacy in the Inspiration list, for rows [from, to).
+  // Every legacy starts with a blue item on the left and a pink item on the right. A title above them stays with them.
+  function findSectionStarts(canvas, from, to) {
+    var W = canvas.width;
+    var h = to - from;
+    if (h < 1) return [];
+    var d = canvas.getContext('2d').getImageData(0, from, W, h).data;
+    var ref = 0;
+    function isBlue(p, i) { return p[i + 2] > 200 && p[i + 2] - p[i] > 100; }
+    function isPink(p, i) { return p[i] > 220 && p[i] - p[i + 1] > 80 && p[i + 2] > 140; }
+    function differs(p, i) {
+      return Math.abs(p[i] - p[ref]) > 12 || Math.abs(p[i + 1] - p[ref + 1]) > 12 || Math.abs(p[i + 2] - p[ref + 2]) > 12;
+    }
+    // Skips the portraits at the left, which reach into the blank strips.
+    function blank(y) {
+      ref = (y * W + Math.floor(W * 0.17)) * 4;
+      return rowShare(d, W, y, 0.18, 0.94, 2, differs) < 0.05;
+    }
+    var need = Math.max(4, Math.round(W * 0.02));
+    var starts = [];
+    var run = 0;
+    for (var y = 0; y < h; y++) {
+      var both = rowShare(d, W, y, 0.2, 0.55, 2, isBlue) > 0.6 && rowShare(d, W, y, 0.6, 0.94, 2, isPink) > 0.6;
+      run = both ? run + 1 : 0;
+      if (run !== need) continue;
+      var top = y - need;
+      while (top >= 0 && !blank(top)) top--;
+      var end = top;
+      while (top >= 0 && blank(top)) top--;
+      // A thin line of text here is the section title; anything taller is the last item of the section above.
+      var text = top;
+      while (text >= 0 && !blank(text)) text--;
+      if (text >= 0 && top - text < W * 0.045) {
+        end = text;
+        top = text;
+        while (top >= 0 && blank(top)) top--;
+      }
+      if (top >= 0) starts.push(from + ((top + 1 + end) >> 1));
+    }
+    return starts;
+  }
+
+  // Rearranges the tall image into two columns. The left one keeps the character and the stats at the top, and the
+  // right one continues the list. tabRows holds the first rows of the later tabs.
+  // Returns null when there is no clean place to split.
+  function twoColumns(src, topH, tabRows) {
+    var W = src.width;
+    var H = src.height;
+    var ideal = H / 2;
+    function nearest(list) {
+      return list.reduce(function (best, y) {
+        return Math.abs(y - ideal) < Math.abs(best - ideal) ? y : best;
+      }, -H);
+    }
+    // A new tab is the best place to split, then the start of a legacy, even if the columns end up less even.
+    var split = nearest(tabRows);
+    if (Math.abs(split - ideal) > H * 0.12) split = nearest(tabRows.concat(findSectionStarts(src, topH, H)));
+    if (Math.abs(split - ideal) > H * 0.2) {
+      split = findRowGap(src, Math.max(topH, Math.round(ideal - H * 0.2)), Math.round(ideal + H * 0.2), ideal);
+    }
+    if (split < 0) return null;
+    var x2 = W + Math.round(W * 0.02);
+    var h = Math.max(split, H - split);
+    var out = makeCanvas(x2 + W, h);
+    var ctx = out.getContext('2d');
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, out.width, h);
+    if (!ctx.getImageData(out.width - 1, h - 1, 1, 1).data[3]) return null;
+    // The shorter column is filled down to the bottom with its own last row, which is blank background.
+    function put(sy, sh, x) {
+      ctx.drawImage(src, 0, sy, W, sh, x, 0, W, sh);
+      if (h > sh) ctx.drawImage(src, 0, sy + sh - 1, W, 1, x, sh, W, h - sh);
+    }
+    put(0, split, 0);
+    put(split, H - split, x2);
+    return {
+      canvas: out,
+      place: function (y) {
+        return y < split ? { x: 0, y: y, w: W } : { x: x2, y: y - split, w: W };
+      }
+    };
+  }
+
+  // A blank white row just above the list panel, looking up from row topH, or -1.
+  function blankRowAbove(canvas, topH) {
+    var W = canvas.width;
+    var from = Math.max(0, topH - Math.round(W * 0.07));
+    if (topH <= from) return -1;
+    var d = canvas.getContext('2d').getImageData(0, from, W, topH - from).data;
+    function isWhite(p, i) { return p[i] > 245 && p[i + 1] > 245 && p[i + 2] > 245; }
+    for (var y = topH - from - 1; y >= 0; y -= 1) {
+      if (rowShare(d, W, y, 0.05, 0.95, 2, isWhite) > 0.98) return from + y;
+    }
+    return -1;
+  }
+
+  // Rows of the Legacy Umamusume block of Career Info, heading included, inside rows [y0, y1) of a canvas, or null.
+  // The block is a blue frame on the left and a pink frame on the right, side by side.
+  function findLegacyBlock(canvas, y0, y1) {
+    var W = canvas.width;
+    var h = y1 - y0;
+    var d = canvas.getContext('2d').getImageData(0, y0, W, h).data;
+    // In a small PC window the frames are thinner than one pixel, so their colors look pale.
+    function isBlue(p, i) {
+      return p[i + 2] > 200 && p[i + 2] - p[i] > 30;
+    }
+    function isPink(p, i) {
+      return p[i] > 220 && p[i] - p[i + 1] > 15 && p[i + 2] > 130;
+    }
+    function isFrameRow(y) {
+      return rowShare(d, W, y, 0.1, 0.46, 2, isBlue) > 0.85 && rowShare(d, W, y, 0.54, 0.9, 2, isPink) > 0.85;
+    }
+    var ref = 0;
+    function differs(p, i) {
+      return Math.abs(p[i] - p[ref]) > 10 || Math.abs(p[i + 1] - p[ref + 1]) > 10 || Math.abs(p[i + 2] - p[ref + 2]) > 10;
+    }
+    function hasInk(y) {
+      ref = (y * W + Math.floor(W * 0.04)) * 4;
+      return rowShare(d, W, y, 0.06, 0.94, 1, differs) > 0.004;
+    }
+    var top = 0;
+    while (top < h && !isFrameRow(top)) top++;
+    if (top === h) return null;
+    var bottom = top + Math.round(W * 0.2);
+    while (bottom < h && !isFrameRow(bottom)) bottom++;
+    if (bottom - top > W * 0.5) return null;
+    // The heading is the first line of text above the frames.
+    var limit = Math.max(0, top - Math.round(W * 0.08));
+    var from = top;
+    while (from > limit && hasInk(from - 1)) from--;
+    while (from > limit && !hasInk(from - 1)) from--;
+    while (from > limit && hasInk(from - 1)) from--;
+    if (from === limit && limit > 0) from = top;
+    // Cut down to the next line of text, so the space above the block becomes the space above that line.
+    // If nothing follows, the panel's rounded bottom edge stays.
+    var last = h - Math.round(W * 0.015);
+    var to = Math.min(bottom, last);
+    while (to < last && hasInk(to)) to++;
+    while (to < last && !hasInk(to)) to++;
+    // Letters start with a few faint rows that the ink test misses, so both cuts sit a little higher.
+    var pad = Math.round(W * 0.008);
+    from = Math.max(0, from - pad);
+    // A block that runs past the end of the last shot is cut all the way down.
+    to = bottom >= h ? h : Math.max(Math.min(bottom + 1, last), to - pad);
+    return to > from ? { from: y0 + from, to: y0 + to } : null;
+  }
+
+  // Joins the normalized canvases into one image. Returns null when the result is too large for this device.
+  function compose(canvases, an, opts) {
+    var order = an.order;
+    var first = canvases[order[0]];
+    var last = canvases[order[order.length - 1]];
+    var W = first.width;
+    var vt = an.vt;
+    var vb = an.vb;
+    var vh = vb - vt;
+    var segs = [];
+    var bodyH = 0;
+    var removed = 0;
+    var gap = false;
+    // Each tab is a section of its own, headed by its own tab row. The first tab row is part of the header.
+    var tabH = an.sections ? vt - an.tabTop + Math.round(W * 0.015) : 0;
+    var sections = (an.sections || [an]).map(function (sec, k) {
+      if (k > 0) {
+        segs.push({ idx: sec.order[0], sy: vt - tabH, sh: tabH });
+        bodyH += tabH;
+      }
+      var y0 = bodyH;
+      var prevEnd = 0;
+      sec.order.forEach(function (idx) {
+        var o = an.offsets[idx];
+        var start = Math.max(0, prevEnd - o);
+        removed += Math.min(start, vh);
+        if (start >= vh) return;
+        if (o > prevEnd) gap = true;
+        bodyH += vh - start;
+        // The last rows of a shot blend into the panel's rounded edge, so join a little above them.
+        var prev = prevEnd > 0 ? segs[segs.length - 1] : null;
+        var lift = prev ? Math.min(Math.round(W * 0.015), start >> 1, prev.sh >> 1) : 0;
+        if (lift) prev.sh -= lift;
+        segs.push({ idx: idx, sy: vt + start - lift, sh: vh - start + lift, join: !!prev });
+        prevEnd = o + vh;
+      });
+      return { y: y0, h: bodyH - y0, scrollbar: sec.scrollbar, center: sec.center };
+    });
+
+    var titleTop = opts.autoCrop ? findTitleTop(first, vt) : -1;
+    var cropped = titleTop >= 0;
+    // Without the header, the first tab still keeps its own tab row, like the others.
+    var cropTop = cropped ? titleTop : opts.keepFrame ? 0 : vt - tabH;
+    var topH = vt - cropTop;
+    var botH = cropped ? footerKeep(last, vb) : opts.keepFrame ? first.height - vb : 0;
+    var total = topH + bodyH + botH;
+    var canvas = makeCanvas(W, total);
+    var ctx = canvas.getContext('2d');
+    // Each browser has its own size limit, and past it drawing silently does nothing. Test the last pixel.
+    ctx.fillRect(W - 1, total - 1, 1, 1);
+    if (!ctx.getImageData(W - 1, total - 1, 1, 1).data[3]) return null;
+
+    if (topH > 0) ctx.drawImage(first, 0, cropTop, W, topH, 0, 0, W, topH);
+    var y = topH;
+    var seams = [];
+    segs.forEach(function (s) {
+      if (s.join) seams.push(y);
+      ctx.drawImage(canvases[s.idx], 0, s.sy, W, s.sh, 0, y, W, s.sh);
+      y += s.sh;
+    });
+    if (botH > 0) ctx.drawImage(last, 0, vb, W, botH, 0, y, W, botH);
+
+    if (opts.cleanScrollbar) {
+      sections.forEach(function (sec) {
+        sec.scrollbar.forEach(function (g) {
+          var lx = g.lo - 3;
+          var rx = g.hi + 3;
+          if (lx < 0 || rx >= W) return;
+          var sw = rx - lx + 1;
+          var img = ctx.getImageData(lx, topH + sec.y, sw, sec.h);
+          var d = img.data;
+          for (var row = 0; row < sec.h; row++) {
+            var rb = row * sw * 4;
+            for (var k = 1; k < sw - 1; k++) {
+              var tt = k / (sw - 1);
+              for (var c = 0; c < 3; c++) {
+                d[rb + k * 4 + c] = Math.round(d[rb + c] * (1 - tt) + d[rb + (sw - 1) * 4 + c] * tt);
+              }
+            }
+          }
+          ctx.putImageData(img, lx, topH + sec.y);
+        });
+      });
+    }
+    // Blank rows under the last item of the first tab. The game leaves extra room after the end of a list.
+    var firstH = sections[0].h;
+    var list = { top: topH, h: firstH, blank: firstH - 1 - lastInkRow(ctx, W, topH, firstH) };
+    // Career Info repeats the legacies that Inspiration already shows, so with both tabs the repeat is left out.
+    // Inspiration is the middle tab and Career Info the right one.
+    var career = sections.find(function (sec) { return sec.center > 0.65; });
+    var inspiration = sections.some(function (sec) { return sec.center > 0.4 && sec.center < 0.6; });
+    var legacy = career && inspiration ? findLegacyBlock(canvas, topH + career.y, topH + career.y + career.h) : null;
+    if (legacy) {
+      var cut = legacy.to - legacy.from;
+      var rest = cropCanvas(canvas, 0, legacy.to, W, total - legacy.to);
+      total -= cut;
+      bodyH -= cut;
+      canvas = cropCanvas(canvas, 0, 0, W, total);
+      ctx = canvas.getContext('2d');
+      ctx.drawImage(rest, 0, legacy.from);
+      seams = seams.filter(function (y) { return y <= legacy.from || y >= legacy.to; })
+        .map(function (y) { return y >= legacy.to ? y - cut : y; });
+    }
+    if (cropped) {
+      // If the list ends well above the panel bottom, trim the empty panel space and the footer.
+      var ink = lastInkRow(ctx, W, topH, bodyH);
+      var pad = Math.round(W * 0.03);
+      if (ink >= 0 && ink + 1 + pad < bodyH - pad) {
+        total = topH + ink + 1 + pad;
+        canvas = cropCanvas(canvas, 0, 0, W, total);
+      }
+      var side = sideCrop(canvas);
+      if (side && side.w < W) {
+        W = side.w;
+        canvas = cropCanvas(canvas, side.sx, 0, W, total);
+      }
+    }
+    // Where a line of text fits above the list.
+    var barRow = blankRowAbove(canvas, topH);
+    var added = 0;
+    if (opts.addLine && barRow > 0) {
+      var taller = opts.addLine(canvas, barRow);
+      added = taller.height - canvas.height;
+      canvas = taller;
+      seams = seams.map(function (y) { return y + added; });
+    }
+    var tabRows = sections.slice(1).map(function (sec) { return topH + added + sec.y - tabH; });
+    var two = opts.columns === 2 ? twoColumns(canvas, topH + added, tabRows) : null;
+    seams = seams.map(two ? two.place : function (y) { return { x: 0, y: y, w: W }; });
+    if (two) canvas = two.canvas;
+    return { canvas: canvas, cropped: cropped, columns: two ? 2 : 1, seams: seams, total: canvas.height, width: canvas.width, removed: removed, gap: gap, list: list, legacyCut: !!legacy };
+  }
+
+  return { lumaFromRGBA: lumaFromRGBA, analyze: analyze, compose: compose, fitPlan: fitPlan, alignDialogs: alignDialogs, findTitleTop: findTitleTop };
+})();
+</script>
+<script>
+// Reads the character name and score from the dialog header, to name the saved file.
+// Uses Tesseract (OCR) loaded from a CDN only when a title bar is found. Images stay on this device.
+var Namer = (function () {
+  var TESS_URL = 'https://cdn.jsdelivr.net/npm/tesseract.js@7.0.0/dist/tesseract.min.js';
+  var loading = null;
+
+  function loadTesseract() {
+    if (typeof Tesseract !== 'undefined') return Promise.resolve(Tesseract);
+    if (loading) return loading;
+    loading = new Promise(function (resolve, reject) {
+      var s = document.createElement('script');
+      s.src = TESS_URL;
+      s.async = true;
+      s.onload = function () {
+        if (typeof Tesseract !== 'undefined') resolve(Tesseract);
+        else reject(new Error('OCR library did not start'));
+      };
+      s.onerror = function () {
+        loading = null;
+        reject(new Error('OCR library could not load'));
+      };
+      document.head.appendChild(s);
+    });
+    return loading;
+  }
+
+  // Regions are fractions of the screenshot width, measured down from the top of the title bar.
+  var REGIONS = {
+    name: { x0: 0.46, x1: 0.82, y0: 0.158, y1: 0.22 },
+    score: { x0: 0.105, x1: 0.265, y0: 0.315, y1: 0.365 }
+  };
+
+  function cropRegion(src, top, r) {
+    var W = src.width;
+    var sx = Math.round(W * r.x0);
+    var sw = Math.round(W * (r.x1 - r.x0));
+    var sy = top + Math.round(W * r.y0);
+    var sh = Math.round(W * (r.y1 - r.y0));
+    if (sy + sh > src.height) sh = src.height - sy;
+    if (sw < 8 || sh < 8) return null;
+    return cropCanvas(src, sx, sy, sw, sh);
+  }
+
+  // The same crop at another size. Small screenshots are enlarged, large ones slightly reduced.
+  function scaled(c, f) {
+    var out = makeCanvas(Math.max(1, Math.round(c.width * f)), Math.max(1, Math.round(c.height * f)));
+    var ctx = out.getContext('2d');
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(c, 0, 0, c.width, c.height, 0, 0, out.width, out.height);
+    return out;
+  }
+
+  // Counts the words in the brown name text by looking for wide gaps. Returns 0 when the text is too small to trust.
+  function countWords(c) {
+    var w = c.width;
+    var h = c.height;
+    var d = c.getContext('2d').getImageData(0, 0, w, h).data;
+    var rowHas = new Uint8Array(h);
+    var colHas = new Uint8Array(w);
+    for (var y = 0; y < h; y++) {
+      for (var x = 0; x < w; x++) {
+        var i = (y * w + x) * 4;
+        var r = d[i];
+        var g = d[i + 1];
+        var b = d[i + 2];
+        if (r > 70 && r - b > 45 && r - g > 20 && g < 130) {
+          rowHas[y] = 1;
+          colHas[x] = 1;
+        }
+      }
+    }
+    var top = rowHas.indexOf(1);
+    if (top < 0) return 0;
+    var textH = rowHas.lastIndexOf(1) - top + 1;
+    if (textH < 24) return 0;
+    var gapMin = Math.max(3, 0.2 * textH);
+    var words = 0;
+    var gap = 0;
+    var started = false;
+    for (var xx = 0; xx < w; xx++) {
+      if (colHas[xx]) {
+        if (!started) {
+          started = true;
+          words = 1;
+        } else if (gap >= gapMin) {
+          words++;
+        }
+        gap = 0;
+      } else if (started) {
+        gap++;
+      }
+    }
+    return words;
+  }
+
+  // Keeps only the brown name text, black on white, so busy outfit backgrounds do not confuse the reader.
+  function textOnly(c) {
+    var out = cropCanvas(c, 0, 0, c.width, c.height);
+    var ctx = out.getContext('2d');
+    var img = ctx.getImageData(0, 0, c.width, c.height);
+    var d = img.data;
+    for (var i = 0; i < d.length; i += 4) {
+      var r = d[i];
+      var g = d[i + 1];
+      var b = d[i + 2];
+      var ink = r > 80 && r < 175 && g > 30 && g < 120 && b < 90 && r - b > 55 && r - g > 35;
+      d[i] = d[i + 1] = d[i + 2] = ink ? 0 : 255;
+      d[i + 3] = 255;
+    }
+    ctx.putImageData(img, 0, 0);
+    return out;
+  }
+
+  function cleanName(text) {
+    var t = String(text || '').replace(/[\r\n]+/g, ' ').replace(/[^A-Za-z .\-]/g, ' ');
+    t = t.replace(/\s+/g, ' ').replace(/^[^A-Za-z]+/, '').replace(/[^A-Za-z]+$/, '');
+    return /[A-Za-z]{2}/.test(t) ? t : '';
+  }
+
+  function cleanScore(text) {
+    var digits = String(text || '').replace(/[^0-9]/g, '');
+    if (digits.length < 3 || digits.length > 6) return '';
+    return Number(digits).toLocaleString('en-US');
+  }
+
+  // Most common answer. Ties go to the longer one. Optionally prefers answers with the expected word count.
+  function vote(list, words) {
+    var pool = list.filter(Boolean);
+    if (words > 0) {
+      var fit = pool.filter(function (t) { return t.split(' ').length === words; });
+      if (fit.length) pool = fit;
+    }
+    var counts = {};
+    pool.forEach(function (t) { counts[t] = (counts[t] || 0) + 1; });
+    var best = '';
+    var bestN = 0;
+    Object.keys(counts).forEach(function (t) {
+      if (counts[t] > bestN || (counts[t] === bestN && t.length > best.length)) {
+        best = t;
+        bestN = counts[t];
+      }
+    });
+    return best;
+  }
+
+  var NAME_SCALES = [0.7, 0.75, 0.8, 0.85, 0.9, 1.0, 1.1, 1.2];
+  var SCORE_SCALES = [0.9, 1.0, 1.1];
+
+  // One worker reads every shot of a stitch. The caller terminates it.
+  async function start() {
+    var T = await loadTesseract();
+    // Without errorHandler, a failed download would leave the page waiting forever.
+    return new Promise(function (resolve, reject) {
+      T.createWorker('eng', 1, { errorHandler: reject }).then(resolve, reject);
+    });
+  }
+
+  // Reads one region at several sizes and returns the most common answer.
+  async function readRegion(worker, c, whitelist, scales, clean, words) {
+    await worker.setParameters({ tessedit_pageseg_mode: '7', tessedit_char_whitelist: whitelist });
+    var found = [];
+    for (var i = 0; i < scales.length; i++) {
+      var res = await worker.recognize(scaled(c, scales[i]));
+      found.push(clean(res.data.text));
+    }
+    return vote(found, words);
+  }
+
+  // Returns { name, score, label }.
+  async function read(worker, src, top) {
+    var out = { name: '', score: '' };
+    var base = 1075 / src.width;
+    function sizes(list) {
+      return list.map(function (s) { return base * s; });
+    }
+    var nameC = cropRegion(src, top, REGIONS.name);
+    if (nameC) {
+      var words = countWords(nameC);
+      // Small captures blur the text edges, so the cleanup is only used when the text is large enough.
+      var inkC = words > 0 ? textOnly(nameC) : nameC;
+      out.name = await readRegion(worker, inkC, 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz .-', sizes(NAME_SCALES), cleanName, words);
+    }
+    var scoreC = cropRegion(src, top, REGIONS.score);
+    if (scoreC) out.score = await readRegion(worker, scoreC, '0123456789,', sizes(SCORE_SCALES), cleanScore, 0);
+    out.label = [out.name, out.score].filter(Boolean).join(' ');
+    return out;
+  }
+
+  function safeFileName(text) {
+    var t = String(text || '').replace(/[\\\/:*?"<>|\u0000-\u001f]/g, ' ').replace(/\s+/g, ' ').trim();
+    t = t.replace(/[. ]+$/, '');
+    if (t.length > 100) t = t.slice(0, 100).trim();
+    return t;
+  }
+
+  return { start: start, read: read, safeFileName: safeFileName };
+})();
+</script>
+<script>
+// Adds up effective skill points: the full price of every skill in the list, without hint discounts.
+// The skill names and costs come from uma-tools by alpha123 (https://github.com/alpha123/uma-tools).
+// They are loaded when needed instead of being copied here, so new skills show up once that project adds them.
+var Points = (function () {
+  var DATA_URL = 'https://raw.githubusercontent.com/alpha123/uma-tools/master/umalator-global/';
+  var table = null;
+
+  // Letters and digits only, so punctuation and symbols cannot spoil a match.
+  function plain(text) {
+    return String(text || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+  }
+
+  function buildTable(names, meta) {
+    var groups = {};
+    var goldByOrder = {};
+    // The last digit of the icon tells the kind: 1 white, 2 or 0 gold, 3 unique, 4 negative, 6 evolved.
+    var list = Object.keys(meta).filter(function (id) { return names[id]; }).map(function (id) {
+      var name = String([].concat(names[id])[0]);
+      var icon = String(meta[id].iconId).slice(-1);
+      var ring = /[○◎×]$/.test(name) ? name.slice(-1) : '';
+      var kind = icon === '3' ? 'unique' : icon === '6' ? 'evolved' : icon === '2' || icon === '0' ? 'gold' : icon === '4' ? 'negative' : 'white';
+      var s = { name: name, key: plain(name), ring: ring, kind: kind, base: Number(meta[id].baseCost), order: meta[id].order };
+      var g = meta[id].groupId;
+      s.group = groups[g] = groups[g] || [];
+      s.group.push(s);
+      if (kind === 'gold' && s.base > 0) goldByOrder[s.order] = s;
+      return s;
+    });
+    // A skill costs its own price plus the price of every lower version it is upgraded from.
+    // Negative skills count at the price of removing them. This is the same way digitan.fans counts.
+    function total(s) {
+      if (s.kind === 'unique') return 0;
+      if (s.kind === 'evolved') return goldByOrder[s.order] ? total(goldByOrder[s.order]) : NaN;
+      return s.group.reduce(function (sum, o) {
+        var lower = o.kind === 'white' && (s.kind === 'gold' || (s.ring === '◎' && o.ring === '○'));
+        return lower ? sum + o.base : sum;
+      }, s.base);
+    }
+    list.forEach(function (s) { s.cost = total(s); });
+    return list.filter(function (s) { return s.key && s.cost >= 0 && (s.cost > 0 || s.kind === 'unique' || s.kind === 'negative'); });
+  }
+
+  function loadTable() {
+    if (table) return table;
+    table = Promise.all(['skillnames.json', 'skill_meta.json'].map(function (f) {
+      return fetch(DATA_URL + f).then(function (r) {
+        if (!r.ok) throw new Error('skill costs');
+        return r.json();
+      });
+    })).then(function (d) {
+      var list = buildTable(d[0], d[1]);
+      if (list.length < 100) throw new Error('skill costs');
+      return list;
+    });
+    table.catch(function () { table = null; });
+    return table;
+  }
+
+  // Finds the skill boxes in rows [from, to) of the cropped dialog, in reading order.
+  // Each box has a colored right end that stands out from the panel behind it.
+  function findBoxes(canvas, from, to) {
+    var W = canvas.width;
+    var h = to - from;
+    if (h < 1) return [];
+    var d = canvas.getContext('2d').getImageData(0, from, W, h).data;
+    var boxes = [];
+    [{ x0: 0.105, x1: 0.484, s0: 0.42, s1: 0.475 }, { x0: 0.582, x1: 0.96, s0: 0.9, s1: 0.95 }].forEach(function (col, c) {
+      var start = -1;
+      var sum = [0, 0, 0];
+      for (var y = 0; y <= h; y++) {
+        var on = false;
+        var rgb = [0, 0, 0];
+        if (y < h) {
+          var ref = (y * W + Math.round(W * 0.495)) * 4;
+          var a = Math.round(W * col.s0);
+          var b = Math.round(W * col.s1);
+          for (var x = a; x < b; x++) for (var k = 0; k < 3; k++) rgb[k] += d[(y * W + x) * 4 + k] / (b - a);
+          on = Math.abs(rgb[0] - d[ref]) + Math.abs(rgb[1] - d[ref + 1]) + Math.abs(rgb[2] - d[ref + 2]) > 30;
+        }
+        if (on) {
+          if (start < 0) { start = y; sum = [0, 0, 0]; }
+          for (var m = 0; m < 3; m++) sum[m] += rgb[m];
+        } else if (start >= 0) {
+          var n = y - start;
+          if (n > W * 0.01) {
+            var gold = (sum[0] - sum[2]) / n > 90;
+            var pink = !gold && (sum[0] - sum[1]) / n > 50;
+            boxes.push({ col: c, x: Math.round(W * col.x0), w: Math.round(W * (col.x1 - col.x0)), y: from + start, h: n, color: gold ? 'gold' : pink ? 'evolved' : 'white', whole: n > W * 0.06 && n < W * 0.1 });
+          }
+          start = -1;
+        }
+      }
+    });
+    return boxes.sort(function (p, q) { return Math.abs(p.y - q.y) > W * 0.03 ? p.y - q.y : p.col - q.col; });
+  }
+
+  // The text part of one box, enlarged so small captures read like phone ones.
+  function cropText(canvas, box, w, size) {
+    var f = Math.max(1, 1300 / canvas.width) * size;
+    var y = box.y + Math.round(box.h * 0.06);
+    var h = Math.round(box.h * 0.8);
+    var c = makeCanvas(Math.round(w * f), Math.round(h * f));
+    var ctx = c.getContext('2d', { willReadFrequently: true });
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(canvas, box.x, y, w, h, 0, 0, c.width, c.height);
+    return c;
+  }
+
+  // Turns the brown text black and everything else white.
+  function inkOnly(c) {
+    var ctx = c.getContext('2d');
+    var img = ctx.getImageData(0, 0, c.width, c.height);
+    var d = img.data;
+    for (var i = 0; i < d.length; i += 4) {
+      var r = d[i];
+      var g = d[i + 1];
+      var b = d[i + 2];
+      var ink = r > 80 && r < 190 && r - b > 45 && r - g > 25 && g < 145;
+      d[i] = d[i + 1] = d[i + 2] = ink ? 0 : 255;
+      d[i + 3] = 255;
+    }
+    ctx.putImageData(img, 0, 0);
+    return c;
+  }
+
+  // Looks at the last mark of the last text line: ○, ◎, or something else.
+  // Works on how brown each pixel is, because in small captures the two rings of ◎ blur into one thick ring.
+  function ringOf(c) {
+    var w = c.width;
+    var h = c.height;
+    var d = c.getContext('2d').getImageData(0, 0, w, h).data;
+    function brown(x, y) { return Math.max(0, d[(y * w + x) * 4] - d[(y * w + x) * 4 + 2]); }
+    function rowInk(y, x0, x1) {
+      for (var x = x0; x < x1; x++) if (brown(x, y) > 25) return true;
+      return false;
+    }
+    function colInk(x, y0, y1) {
+      for (var y = y0; y < y1; y++) if (brown(x, y) > 25) return true;
+      return false;
+    }
+    var bottom = h;
+    while (bottom > 0 && !rowInk(bottom - 1, 0, w)) bottom -= 1;
+    var top = bottom;
+    while (top > 0 && (rowInk(top - 1, 0, w) || bottom - top < h * 0.12)) top -= 1;
+    var x1 = w;
+    while (x1 > 0 && !colInk(x1 - 1, top, bottom)) x1 -= 1;
+    var x0 = x1;
+    while (x0 > 0 && colInk(x0 - 1, top, bottom)) x0 -= 1;
+    while (top < bottom && !rowInk(top, x0, x1)) top++;
+    while (bottom > top && !rowInk(bottom - 1, x0, x1)) bottom -= 1;
+    var mw = x1 - x0;
+    var mh = bottom - top;
+    if (mh < h * 0.2 || mw / mh < 0.8 || mw / mh > 1.25) return '';
+    // Average brown at three distances from the middle: the hole, the inner ring and the outer ring.
+    var sum = [0, 0, 0];
+    var n = [0, 0, 0];
+    for (var y = top; y < bottom; y++) {
+      for (var x = x0; x < x1; x++) {
+        var dist = Math.hypot((x + 0.5 - (x0 + x1) / 2) / (mw / 2), (y + 0.5 - (top + bottom) / 2) / (mh / 2));
+        var zone = dist < 0.22 ? 0 : dist > 0.38 && dist < 0.62 ? 1 : dist > 0.7 && dist < 0.95 ? 2 : -1;
+        if (zone < 0) continue;
+        sum[zone] += brown(x, y);
+        n[zone]++;
+      }
+    }
+    var outer = sum[2] / n[2];
+    var hole = sum[0] / n[0] / outer;
+    var inner = sum[1] / n[1] / outer;
+    if (!(hole < 0.5)) return '';
+    return inner < 0.2 ? '○' : inner > 0.4 ? '◎' : '';
+  }
+
+  // Number of letters to change to turn one text into the other.
+  function distance(a, b) {
+    var row = [];
+    for (var j = 0; j <= b.length; j++) row.push(j);
+    for (var i = 1; i <= a.length; i++) {
+      var prev = row[0];
+      row[0] = i;
+      for (var k = 1; k <= b.length; k++) {
+        var keep = prev + (a[i - 1] === b[k - 1] ? 0 : 1);
+        prev = row[k];
+        row[k] = Math.min(keep, row[k] + 1, row[k - 1] + 1);
+      }
+    }
+    return row[b.length];
+  }
+
+  // The skill that fits the text, or null when that is not clear.
+  function match(list, text, ring, kinds) {
+    var mark = ring || (/\s[xX×*]\s*$/.test(text) ? '×' : '');
+    var whole = plain(text);
+    // The circle may have been read as a letter or a digit at the end.
+    var tail = plain(String(text).replace(/\s\S{1,2}\s*$/, ''));
+    var best = null;
+    var bestD = 99;
+    var nextD = 99;
+    list.forEach(function (s) {
+      if (kinds.indexOf(s.kind) < 0) return;
+      var d = distance(whole, s.key);
+      if (s.ring) d = Math.min(d, distance(tail, s.key));
+      if (best && s.key === best.key) {
+        if (s.ring === mark && best.ring !== mark) best = s;
+      } else if (d < bestD) {
+        nextD = bestD;
+        bestD = d;
+        best = s;
+      } else if (d < nextD) {
+        nextD = d;
+      }
+    });
+    // Only names that come with a circle or cross need the mark. A final letter o can look like a circle.
+    if (!best || (best.ring && best.ring !== mark)) return null;
+    return bestD === 0 || (bestD <= best.key.length * 0.2 && nextD - bestD >= 2) ? best : null;
+  }
+
+  async function readBox(worker, canvas, box, list, kinds, w) {
+    var sizes = [1, 0.8, 1.25];
+    for (var i = 0; i < sizes.length; i++) {
+      var c = cropText(canvas, box, w, sizes[i]);
+      var ring = box.color === 'white' ? ringOf(c) : '';
+      var res = await worker.recognize(inkOnly(c));
+      var hit = match(list, res.data.text.replace(/\s+/g, ' ').trim(), ring, kinds);
+      if (hit) return hit;
+    }
+    return null;
+  }
+
+  // out is the stitched dialog in one column. Returns { total, items } or { problem }.
+  async function read(out, isCurrent) {
+    if (!out || !out.cropped) return { problem: 'It needs screenshots that show the green title bar.' };
+    var whole = 'It needs the whole Skills tab, from the unique skill at the top to the end of the list.';
+    var boxes = findBoxes(out.canvas, out.list.top, Math.min(out.canvas.height, out.list.top + out.list.h));
+    if (boxes.length < 2 || !boxes[0].whole || boxes[0].col !== 0) return { problem: whole };
+    var list = await loadTable();
+    var worker = await Namer.start();
+    try {
+      await worker.setParameters({ tessedit_pageseg_mode: '6' });
+      // The level is printed at the right end of the unique skill, so only the part before it is read.
+      var own = await readBox(worker, out.canvas, boxes[0], list, ['unique'], Math.round(out.canvas.width * 0.3));
+      if (!own) return { problem: 'The first skill is not a unique skill Uma Snapshot knows. ' + whole };
+      if (out.gap) return { problem: 'Some rows between two screenshots are missing.' };
+      if (out.list.blank < out.canvas.width * 0.035) return { problem: 'The list seems to go on below the last screenshot. Add one that shows the end.' };
+      var items = [own];
+      for (var i = 1; i < boxes.length; i++) {
+        if (!isCurrent()) return null;
+        var b = boxes[i];
+        var hit = b.whole ? await readBox(worker, out.canvas, b, list, b.color === 'white' ? ['white', 'negative'] : [b.color], b.w) : null;
+        if (!hit) return { problem: 'Skill box ' + (i + 1) + ' of ' + boxes.length + ' could not be read clearly, or is too new for the cost list, so no total is shown.' };
+        items.push(hit);
+      }
+      return { items: items, total: items.reduce(function (sum, s) { return sum + s.cost; }, 0) };
+    } finally {
+      worker.terminate();
+    }
+  }
+
+  // Returns a copy of the stitched image with the total added as a line of text at row y, which is blank.
+  function addLine(src, y, total) {
+    var W = src.width;
+    var h = Math.round(W * 0.062);
+    var c = makeCanvas(W, src.height + h);
+    var ctx = c.getContext('2d');
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, W, c.height);
+    if (!ctx.getImageData(W - 1, c.height - 1, 1, 1).data[3]) return src;
+    ctx.drawImage(src, 0, 0, W, y, 0, 0, W, y);
+    // Repeats the blank row, so the new line has the same background.
+    ctx.drawImage(src, 0, y, W, 1, 0, y, W, h);
+    ctx.drawImage(src, 0, y, W, src.height - y, 0, y + h, W, src.height - y);
+    ctx.fillStyle = '#794016';
+    ctx.font = '600 ' + Math.round(W * 0.036) + "px 'IBM Plex Sans', system-ui, sans-serif";
+    ctx.textAlign = 'right';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('Effective Skill Points: ' + total.toLocaleString('en-US'), W - Math.round(W * 0.035), y + Math.round(h * 0.46));
+    return c;
+  }
+
+  return { read: read, addLine: addLine, buildTable: buildTable };
+})();
+</script>
+<script>
+// Finds the Umamusume Details dialog inside a picture of a whole game window.
+// Live capture also uses this in its background worker, so it must not depend on anything else in the page.
+function makeFinder() {
+  function isGreen(d, i) {
+    return d[i + 1] > 150 && d[i + 1] - d[i + 2] > 70 && d[i + 1] - d[i] > 15;
+  }
+
+  function isWhite(d, i) {
+    return d[i] > 225 && d[i + 1] > 225 && d[i + 2] > 225;
+  }
+
+  // Green stretches of row y, at least least wide. The letters leave gaps in the green, so gaps up to slack are allowed.
+  function greenRuns(d, w, y, slack, least) {
+    var runs = [];
+    var start = -1;
+    var last = -1;
+    for (var x = 0; x < w; x++) {
+      if (!isGreen(d, (y * w + x) * 4)) continue;
+      if (start < 0 || x - last > slack) {
+        if (start >= 0 && last - start >= least) runs.push({ from: start, to: last });
+        start = x;
+      }
+      last = x;
+    }
+    if (start >= 0 && last - start >= least) runs.push({ from: start, to: last });
+    return runs;
+  }
+
+  function greenRun(d, w, y, slack) {
+    return greenRuns(d, w, y, slack, 1).reduce(function (m, r) {
+      return r.to - r.from > m.to - m.from ? r : m;
+    }, { from: 0, to: 0 });
+  }
+
+  // Finds the dialog anywhere in the window by its green title bar. The PC game shows other green bars and buttons
+  // next to it, so only a bar with white sides and a highlighted tab below it counts, and the widest one wins.
+  // The result has the same margins around the dialog as a phone screenshot, because the rest of the page measures
+  // from there. Returns null when the dialog is not there.
+  function locate(d, w, h) {
+    var slack = Math.max(4, Math.round(h * 0.016));
+    var open = [];
+    var best = null;
+    for (var y = 0; y <= h; y++) {
+      var runs = y < h ? greenRuns(d, w, y, slack, 200) : [];
+      var still = [];
+      open.forEach(function (bar) {
+        var wide = bar.to - bar.from;
+        var run = runs.find(function (r) { return Math.abs(r.from - bar.from) + Math.abs(r.to - bar.to) <= wide * 0.06; });
+        if (run) {
+          runs.splice(runs.indexOf(run), 1);
+          bar.from = Math.min(bar.from, run.from);
+          bar.to = Math.max(bar.to, run.to);
+          bar.last = y;
+        }
+        // The letters of the title can break up the green for a few rows.
+        if (y < h && y - bar.last <= wide * 0.015) {
+          still.push(bar);
+          return;
+        }
+        var tall = bar.last + 1 - bar.top;
+        if (tall <= wide * 0.06 || tall >= wide * 0.14) return;
+        var found = frameAround(d, w, h, bar.top, bar.from, bar.to + 1);
+        if (found && (!best || found.w > best.w) && hasTab(d, w, found)) best = found;
+      });
+      open = still.concat(runs.map(function (r) { return { top: y, last: y, from: r.from, to: r.to }; }));
+    }
+    return best;
+  }
+
+  function hasTab(d, w, frame) {
+    var part = new Uint8ClampedArray(frame.w * frame.h * 4);
+    for (var y = 0; y < frame.h; y++) {
+      var i = ((frame.y + y) * w + frame.x) * 4;
+      part.set(d.subarray(i, i + frame.w * 4), y * frame.w * 4);
+    }
+    var tab = findTab(part, frame.w, frame.h, frame.title);
+    return !!tab && tab.bottom < frame.title + frame.w;
+  }
+
+  function frameAround(d, w, h, top, from, to) {
+    var wide = to - from;
+    // Both sides of the dialog are white from the tabs down to its bottom edge.
+    var a = from + Math.round(wide * 0.008);
+    var b = to - 1 - Math.round(wide * 0.008);
+    var limit = Math.min(h, top + Math.round(wide * 2.6));
+    var bottom = -1;
+    for (var y = top + Math.round(wide * 0.4); y < limit; y++) {
+      if (isWhite(d, (y * w + a) * 4) && isWhite(d, (y * w + b) * 4)) bottom = y;
+      else if (bottom >= 0 && y - bottom > wide * 0.15) break;
+    }
+    if (bottom < top + wide * 0.6) return null;
+    var pad = Math.round(wide * 0.012);
+    var x = Math.max(0, from - pad);
+    var y0 = Math.max(0, top - pad);
+    return { x: x, y: y0, w: Math.min(w, to + pad) - x, h: Math.min(h, bottom + 1 + pad) - y0, title: top - y0, fw: w, fh: h };
+  }
+
+  // Bottom row and center column of the highlighted tab below the title bar, or null.
+  function findTab(d, w, h, title) {
+    var need = Math.max(4, Math.round(w * 0.03));
+    var slack = Math.max(2, need);
+    var top = -1;
+    var from = 0;
+    var to = 0;
+    for (var y = title + Math.round(w * 0.1); y < h; y++) {
+      var run = greenRun(d, w, y, slack);
+      var wide = run.to - run.from;
+      var isTab = wide > w * 0.2 && wide < w * 0.4;
+      if (isTab && top >= 0 && Math.abs(run.from + run.to - from - to) < w * 0.04) continue;
+      if (top >= 0 && y - top >= need) return { bottom: y, center: (from + to) / 2 / w };
+      top = isTab ? y : -1;
+      from = run.from;
+      to = run.to;
+    }
+    return null;
+  }
+
+  return { isGreen: isGreen, findTab: findTab, locate: locate };
+}
+var Finder = makeFinder();
+</script>
+<script>
+// Live capture on a computer: watches the shared game window while the person scrolls, and picks the screens to join.
+// This function runs as a background worker, because browsers slow down a page that is hidden behind the game.
+function liveWorker() {
+  var BANDS = 32;
+  var COVERED = 8; // a tap effect or mouse pointer is narrow, so a row still matches when this many bands do not
+  var MAX_WEIGHT = 60; // long moves say more about which rows scroll than short ones
+  var RESTING_SAMPLES = 16;
+  var SAME = 3;
+  var MATCH = 8;
+  var MAX_DIFFERENCE = 60; // right moves stay below 50, also with tap effects, and wrong ones start near 80
+  var GLANCE_MS = 1200;
+  var LOOK_MS = 60;
+  var BUDGET = 700e6; // bytes of screens held in memory
+  var VOTES = 13;
+  var ENOUGH = 3;
+  var STRIP = 32;
+  var PLACE = 40; // list positions closer together than this count as one place
+  var NEAR = 8; // brightness steps that still count as the same color
+  var FADE_MS = 700; // the tap that opened a tab still sparkles for this long
+
+  var isGreen = Finder.isGreen;
+  var findTab = Finder.findTab;
+  var locate = Finder.locate;
+
+  // True when the title bar still starts at the given row of the cut out dialog.
+  function titleAt(d, w, row) {
+    function green(y) {
+      var hits = 0;
+      var n = 0;
+      for (var x = Math.round(w * 0.15); x < w * 0.85; x += 3, n++) if (isGreen(d, (y * w + x) * 4)) hits++;
+      return hits > n * 0.6;
+    }
+    var on = 0;
+    var need = Math.round(w * 0.05);
+    for (var k = 2; k < need + 2; k++) if (green(row + k)) on++;
+    return on >= need * 0.85 && (row < 3 || !green(row - 3));
+  }
+
+  // Every row becomes a few numbers: the average brightness of vertical bands, without the scrollbar at the right.
+  function rowBands(d, w, h) {
+    var out = new Float32Array(h * BANDS);
+    var x0 = Math.round(w * 0.08);
+    var span = Math.round(w * 0.82);
+    for (var y = 0; y < h; y++) {
+      for (var k = 0; k < BANDS; k++) {
+        var a = x0 + Math.floor((span * k) / BANDS);
+        var b = x0 + Math.floor((span * (k + 1)) / BANDS);
+        var sum = 0;
+        var n = 0;
+        for (var x = a; x < b; x += 2, n++) {
+          var i = (y * w + x) * 4;
+          sum += d[i] * 77 + d[i + 1] * 150 + d[i + 2] * 29;
+        }
+        out[y * BANDS + k] = sum / 256 / Math.max(1, n);
+      }
+    }
+    return out;
+  }
+
+  // True when more of the row differs than a tap effect could cover.
+  function mismatch(a, ra, b, rb) {
+    var wrong = 0;
+    for (var k = 0; k < BANDS; k++) {
+      var df = a[ra * BANDS + k] - b[rb * BANDS + k];
+      if ((df > MATCH || df < -MATCH) && ++wrong > COVERED) return true;
+    }
+    return false;
+  }
+
+  // The longest block of rows below top that changed, or null when the list did not move.
+  function changedArea(a, b, top, h) {
+    var gap = Math.max(40, Math.round(h * 0.03));
+    var best = null;
+    var start = -1;
+    var last = -1;
+    var count = 0;
+    for (var y = top; y <= h; y++) {
+      var sum = 0;
+      for (var k = 0; y < h && k < BANDS; k++) sum += Math.abs(a[y * BANDS + k] - b[y * BANDS + k]);
+      var changed = sum > (SAME / 4) * BANDS;
+      if (start >= 0 && (y === h || (changed && y - last > gap))) {
+        if (!best || last + 1 - start > best.to - best.from) best = { from: start, to: last + 1, count: count };
+        start = -1;
+      }
+      if (!changed) continue;
+      if (start < 0) {
+        start = y;
+        count = 0;
+      }
+      last = y;
+      count++;
+    }
+    return !best || best.to - best.from < h * 0.1 || best.count < h * 0.02 ? null : best;
+  }
+
+  // How many rows the list moved up between two screens, negative when it moved down, or null when that is not clear.
+  // Lists rarely move by whole pixels, so a row counts as equal when it fits between a row and its two neighbors.
+  function findShift(a, b, from, to) {
+    var height = to - from;
+    var reach = height - Math.max(8, Math.round(height * 0.15));
+    var low = new Float32Array(b.length);
+    var high = new Float32Array(b.length);
+    for (var i = from * BANDS; i < to * BANDS; i++) {
+      var up = i - BANDS >= from * BANDS ? b[i - BANDS] : b[i];
+      var down = i + BANDS < to * BANDS ? b[i + BANDS] : b[i];
+      low[i] = Math.min(b[i], up, down);
+      high[i] = Math.max(b[i], up, down);
+    }
+    // In a large window every few rows are enough to find the moves worth a closer look. That keeps up with the game.
+    var step = Math.max(1, Math.round(height / 250));
+    var moves = [];
+    for (var d = 0; d <= reach; d++) {
+      for (var sign = 1; sign >= (d === 0 ? 1 : -1); sign -= 2) {
+        var wrong = 0;
+        for (var y = from; y < to - d; y += step) {
+          var ra = (sign > 0 ? y + d : y) * BANDS;
+          var rb = (sign > 0 ? y : y + d) * BANDS;
+          var far = 0;
+          for (var k = 0; k < BANDS && far <= COVERED; k++) {
+            if (a[ra + k] > high[rb + k] + MATCH || a[ra + k] < low[rb + k] - MATCH) far++;
+          }
+          if (far > COVERED) wrong++;
+        }
+        moves.push({ shift: sign * d, ratio: wrong / Math.ceil((height - d) / step) });
+      }
+    }
+    moves.sort(function (p, q) { return p.ratio - q.ratio; });
+    if (moves[0].ratio > 0.25 || moves[0].ratio > 0.6 * moves[moves.length >> 1].ratio) return null;
+    // In a small window, items that differ only in their text look almost alike. So several moves can seem to fit,
+    // and the one with the smallest difference in brightness is right. Far moves compare fewer rows, so they count less.
+    var best = null;
+    var bestScore = Infinity;
+    moves.forEach(function (m) {
+      if (m.ratio > 0.25) return;
+      var s = m.shift;
+      var y0 = Math.max(from, from - s);
+      var y1 = Math.min(to, to - s);
+      var sum = 0;
+      for (var j = y0 * BANDS; j < y1 * BANDS; j++) {
+        var v = a[j + s * BANDS];
+        var off = v > high[j] ? v - high[j] : v < low[j] ? low[j] - v : 0;
+        // Big differences are capped, so a tap effect does not decide.
+        sum += Math.min(20, off) + Math.min(20, Math.abs(v - b[j])) * 0.1;
+      }
+      var score = (sum / (y1 - y0)) * (1 + Math.abs(s) / height);
+      if (score < bestScore) {
+        bestScore = score;
+        best = s;
+      }
+    });
+    // After a very fast scroll the right move is out of reach, and what is left only looks a little alike.
+    return bestScore <= MAX_DIFFERENCE ? best : null;
+  }
+
+  // following the list
+  // A segment is one stretch of continuous scrolling in one tab. Its samples are all stored screens. The ones marked
+  // kept cover the list together, and the others show what is behind the effects of a tap.
+  var segments = [];
+  var segment = null;
+  var prev = null; // the screen seen last: { d, rows, w, h, time, stored }
+  var resting = 0;
+  var bytes = 0;
+  var sampleMs = 90;
+  var tooFast = false;
+
+  function begin(tab, top, now) {
+    segment = { tab: tab, top: top, start: now, end: now, pos: 0, min: 0, max: 0, listHeight: 0, samples: [], moved: null };
+    segments.push(segment);
+    resting = 0;
+  }
+
+  function keptOf(seg) {
+    return seg.samples.filter(function (k) { return k.kept; });
+  }
+
+  // Makes room by dropping every second extra screen, and stores fewer of them from then on.
+  function makeRoom() {
+    sampleMs *= 2;
+    segments.forEach(function (seg) {
+      var odd = false;
+      seg.samples = seg.samples.filter(function (k) {
+        if (k.kept) return true;
+        odd = !odd;
+        if (odd) return true;
+        bytes -= k.d.length;
+        return false;
+      });
+    });
+  }
+
+  function store() {
+    if (prev.stored) return prev.stored;
+    if (bytes + prev.d.length > BUDGET) makeRoom();
+    if (bytes + prev.d.length > BUDGET * 1.3) return null;
+    prev.stored = { d: prev.d, rows: Uint8Array.from(prev.rows, Math.round), w: prev.w, h: prev.h, time: prev.time, pos: segment.pos, segment: segment, kept: false };
+    segment.samples.push(prev.stored);
+    bytes += prev.d.length;
+    return prev.stored;
+  }
+
+  function keep() {
+    var first = !keptOf(segment).length;
+    var k = store();
+    if (!k) return;
+    k.kept = true;
+    segment.min = first ? segment.pos : Math.min(segment.min, segment.pos);
+    segment.max = first ? segment.pos : Math.max(segment.max, segment.pos);
+  }
+
+  // While the list moves, a screen is kept every third of the list height. Once it rests, any new rows are kept.
+  function keepIfNew(isResting) {
+    if (!keptOf(segment).length) {
+      if (isResting) keep();
+      return;
+    }
+    var beyond = Math.max(segment.pos - segment.max, segment.min - segment.pos);
+    if (beyond >= (isResting ? 2 : Math.max(2, segment.listHeight / 3))) keep();
+  }
+
+  // Stores almost every screen while the list moves, but only the first few while it rests.
+  function sample(isResting) {
+    resting = isResting ? resting + 1 : 0;
+    var last = segment.samples[segment.samples.length - 1];
+    if (last && prev.time - last.time < sampleMs) return;
+    if (resting <= RESTING_SAMPLES) {
+      store();
+      return;
+    }
+    // Later on, only screens in which something moved are new. The mouse pointer may have left a spot it covered.
+    var late = segment.samples.filter(function (k) { return k.late && k.pos === segment.pos; }).length;
+    if (!last || late >= RESTING_SAMPLES || sameRows(last.rows, prev.rows)) return;
+    var k = store();
+    if (k) k.late = true;
+  }
+
+  function sameRows(a, b) {
+    var off = 0;
+    for (var i = 0; i < a.length; i++) if (Math.abs(a[i] - b[i]) > SAME) off++;
+    return off < 8;
+  }
+
+  function addScreen(d, w, h, title, now) {
+    var tab = findTab(d, w, h, title);
+    var center = tab ? tab.center : -1;
+    var top = tab ? tab.bottom : title + Math.round(w * 0.1);
+    var before = prev;
+    prev = { d: d, rows: rowBands(d, w, h), w: w, h: h, time: now, stored: null };
+    if (!segment || !before || before.w !== w || before.h !== h || Math.abs(segment.tab - center) > 0.1) {
+      begin(center, top, now);
+      return;
+    }
+    segment.end = now;
+    var area = changedArea(before.rows, prev.rows, top, h);
+    var shift = area ? findShift(before.rows, prev.rows, area.from, area.to) : 0;
+    if (shift === 0) {
+      keepIfNew(true);
+      sample(true);
+      return;
+    }
+    if (shift === null) {
+      // The content was replaced, or the list moved further than one screen can show.
+      if (keptOf(segment).length) tooFast = true;
+      begin(center, top, now);
+      return;
+    }
+    segment.listHeight = Math.max(segment.listHeight, area.to - area.from);
+    segment.moved = segment.moved || new Int32Array(h);
+    for (var y = area.from; y < area.to; y++) {
+      if (mismatch(before.rows, y, prev.rows, y)) segment.moved[y] += Math.min(Math.abs(shift), MAX_WEIGHT);
+    }
+    if (!keptOf(segment).length) {
+      var now2 = prev;
+      prev = before;
+      keep();
+      prev = now2;
+    }
+    segment.pos += shift;
+    keepIfNew(false);
+    sample(false);
+  }
+
+  // The screens to join, in list order. Screens that add nothing are left out.
+  function finish() {
+    // If the window changed size, only the most common size can be joined.
+    var counts = {};
+    var size = '';
+    segments.forEach(function (seg) {
+      keptOf(seg).forEach(function (k) {
+        var key = k.w + 'x' + k.h;
+        counts[key] = (counts[key] || 0) + 1;
+        if (!size || counts[key] >= counts[size]) size = key;
+      });
+    });
+    var scrolled = segments.some(function (seg) { return keptOf(seg).length > 1; });
+    var out = [];
+    segments.forEach(function (seg) {
+      var list = keptOf(seg);
+      // A tab that was only passed through on the way to another one is not part of the result.
+      if (scrolled && list.length === 1 && seg.end - seg.start < GLANCE_MS) return;
+      list = list.filter(function (k) { return k.w + 'x' + k.h === size; });
+      list.sort(function (p, q) { return p.pos - q.pos; });
+      var i = 0;
+      while (i < list.length) {
+        out.push(list[i]);
+        var next = i + 1;
+        while (next + 1 < list.length && list[next + 1].pos - list[i].pos <= seg.listHeight * 0.6) next++;
+        i = next;
+      }
+    });
+    return out;
+  }
+
+  // removing tap effects
+  // The same part of the list is seen at several moments, and an effect or pointer is only there in some of them.
+  // A pixel that most moments disagree with is replaced by the color they show most often.
+
+  // First and last row, exclusive, of the part that scrolls, or null when nothing scrolled.
+  function listArea(seg) {
+    if (!seg.moved) return null;
+    var most = seg.moved.reduce(function (m, v) { return Math.max(m, v); }, 0);
+    var gap = Math.max(40, Math.round(seg.moved.length * 0.03));
+    var best = null;
+    var start = -1;
+    var last = -1;
+    for (var y = 0; y <= seg.moved.length; y++) {
+      var end = y === seg.moved.length;
+      var on = !end && most > 0 && seg.moved[y] * 3 >= most;
+      if (start >= 0 && (end || (on && y - last > gap))) {
+        if (!best || last + 1 - start > best.to - best.from) best = { from: start, to: last + 1 };
+        start = -1;
+      }
+      if (!on) continue;
+      if (start < 0) start = y;
+      last = y;
+    }
+    return best;
+  }
+
+  // Finds exactly how far apart two screens are. The positions from following the list can be a few rows off.
+  function align(a, b, area) {
+    var guess = a.pos - b.pos;
+    var best = null;
+    var bestScore = Infinity;
+    for (var d = guess - 6; d <= guess + 6; d++) {
+      // Row y of a shows the same as row y + d of b.
+      var from = Math.max(area.from, area.from - d);
+      var to = Math.min(area.to, area.to - d);
+      if (to - from < 2 * STRIP) continue;
+      var wrong = 0;
+      var sum = 0;
+      for (var y = from; y < to; y++) {
+        var far = 0;
+        for (var k = 0; k < BANDS; k++) {
+          var diff = Math.abs(a.rows[y * BANDS + k] - b.rows[(y + d) * BANDS + k]);
+          sum += Math.min(diff, 20);
+          if (diff > NEAR) far++;
+        }
+        if (far > BANDS / 4) wrong++;
+      }
+      var score = sum / (to - from);
+      if (wrong <= (to - from) * 0.15 && score < bestScore) {
+        bestScore = score;
+        best = { frame: b, shift: d };
+      }
+    }
+    return best;
+  }
+
+  function offBands(k, y, usual) {
+    var off = 0;
+    for (var b = 0; b < BANDS; b++) if (Math.abs(k.rows[y * BANDS + b] - usual[b]) > 3) off++;
+    return off;
+  }
+
+  // Marks the rows that look the same wherever the list is. Screens are grouped by list position first, because the
+  // list rests much longer at its end than anywhere else, and empty space there would win every vote.
+  function fixedRows(base, frames, all) {
+    var fixed = new Uint8Array(base.h);
+    if (all) return fixed.fill(1);
+    var byPlace = {};
+    frames.forEach(function (k) {
+      var p = Math.floor(k.pos / PLACE);
+      (byPlace[p] = byPlace[p] || []).push(k);
+    });
+    var groups = Object.keys(byPlace).map(function (p) { return byPlace[p]; });
+    var n = groups.length;
+    var usual = new Uint8Array(BANDS);
+    var values = new Uint8Array(n);
+    for (var y = 0; y < base.h; y++) {
+      for (var b = 0; b < BANDS; b++) {
+        for (var i = 0; i < n; i++) values[i] = groups[i][groups[i].length >> 1].rows[y * BANDS + b];
+        values.sort();
+        usual[b] = values[n >> 1];
+      }
+      var same = groups.filter(function (g) {
+        return g.some(function (k) { return offBands(k, y, usual) <= 1; });
+      }).length;
+      fixed[y] = same * 10 >= n * 6 && offBands(base, y, usual) <= (BANDS * 2) / 5 ? 1 : 0;
+    }
+    return fixed;
+  }
+
+  function sameColor(a, i, b, j) {
+    for (var c = 0; c < 3; c++) {
+      var df = a[i + c] - b[j + c];
+      if (df > NEAR || df < -NEAR) return false;
+    }
+    return true;
+  }
+
+  // How many moments show this color at a spot. at holds the place of the spot in each moment.
+  function near(seen, at, n, color, i) {
+    var count = 0;
+    for (var k = 0; k < n; k++) if (sameColor(seen[k], at[k], color, i)) count++;
+    return count;
+  }
+
+  // True when a color fits between the rows just above and below spot m. Then it can be the same thing as at m,
+  // sitting a fraction of a pixel higher or lower.
+  function isBetween(color, i, src, m, row) {
+    for (var c = 0; c < 3; c++) {
+      var a = src[m - row + c];
+      var b = src[m + c];
+      var e = src[m + row + c];
+      if (color[i + c] < Math.min(a, b, e) - NEAR || color[i + c] > Math.max(a, b, e) + NEAR) return false;
+    }
+    return true;
+  }
+
+  // Looks at columns [x0, x1) of rows [from, to), using screens in which these rows are inside [low, high).
+  // Writes the usual colors to out, and to mask 2 where the screen is surely different and 1 where it may only be
+  // an edge that sits a fraction of a pixel off.
+  function strip(base, out, mask, from, to, x0, x1, votes, low, high) {
+    if (from >= to) return;
+    var w = base.w;
+    // One more row on each side is needed to tell edges apart.
+    var usable = votes.filter(function (v) {
+      var a = from + v.shift;
+      var b = to + v.shift;
+      return a >= low && b <= high && a >= 1 && b + 1 <= base.h;
+    });
+    var n = Math.min(VOTES, usable.length);
+    if (n < ENOUGH) return;
+    var seen = [];
+    var shifts = [];
+    for (var i = 0; i < n; i++) {
+      // Spread over time, because one tap lasts for several screens in a row.
+      var v = usable[Math.floor((i * (usable.length - 1)) / (n - 1))];
+      seen.push(v.frame.d);
+      shifts.push(v.shift);
+    }
+    var at = new Int32Array(n);
+    var row = w * 4;
+    var clear = Math.max(ENOUGH, Math.floor((n + 2) / 3));
+    for (var y = from; y < to; y++) {
+      for (var x = x0; x < x1; x++) {
+        var o = (y * w + x) * 4;
+        for (var k = 0; k < n; k++) at[k] = o + shifts[k] * row;
+        if (2 * near(seen, at, n, base.d, o) >= n) continue;
+        var best = 0;
+        var most = 0;
+        for (var q = 0; q < n && 2 * most <= n; q++) {
+          var count = near(seen, at, n, seen[q], at[q]);
+          if (count > most) {
+            most = count;
+            best = q;
+          }
+        }
+        var src = seen[best];
+        var m = at[best];
+        if (most < clear) continue;
+        mask[y * w + x] = isBetween(base.d, o, src, m, row) ? 1 : 2;
+        for (var c = 0; c < 3; c++) out[o + c] = src[m + c];
+      }
+    }
+  }
+
+  // Takes back the changes that only touch edges. An effect also covers plain areas, so an edge under one has sure
+  // differences close by.
+  function keepEdges(base, out, mask) {
+    var w = base.w;
+    var h = base.h;
+    var reach = Math.max(2, Math.round(w * 0.006));
+    var close = new Uint8Array(w * h);
+    for (var y = 0; y < h; y++) {
+      for (var x = 0; x < w; x++) {
+        if (mask[y * w + x] !== 2) continue;
+        var from = Math.max(0, x - reach);
+        var to = Math.min(w, x + reach + 1);
+        for (var r = Math.max(0, y - reach); r <= Math.min(h - 1, y + reach); r++) close.fill(1, r * w + from, r * w + to);
+      }
+    }
+    for (var i = 0; i < close.length; i++) {
+      if (mask[i] !== 1 || close[i]) continue;
+      for (var c = 0; c < 3; c++) out[i * 4 + c] = base.d[i * 4 + c];
+    }
+  }
+
+  // Takes out a mouse pointer that rested on the list for so long that most moments show it.
+  // While the list scrolled, the same spot was seen without it. A spot is replaced when enough other list positions
+  // agree on another color, the spot is small, and the picture gets smoother by it. So text never makes way for a pointer.
+  function dropPointer(base, out, votes, top, bottom) {
+    var w = base.w;
+    var row = w * 4;
+    var byShift = {};
+    votes.forEach(function (v) {
+      if (v.shift !== 0) byShift[v.shift] = v;
+      else if (v.frame.late) byShift['late' + v.frame.time] = v;
+    });
+    var others = Object.keys(byShift).map(function (k) { return byShift[k]; });
+    var x1 = Math.round(w * 0.95);
+    var fix = new Uint8ClampedArray(base.d.length);
+    var mask = new Uint8Array(w * base.h);
+    for (var y = top; y < bottom; y++) {
+      var seen = others.filter(function (v) { return y + v.shift >= top && y + v.shift < bottom; });
+      if (seen.length < ENOUGH) continue;
+      if (seen.length > VOTES) seen = seen.filter(function (v, i) { return Math.floor((i * VOTES) / seen.length) !== Math.floor(((i - 1) * VOTES) / seen.length); });
+      var frames = seen.map(function (v) { return v.frame.d; });
+      var n = seen.length;
+      var at = new Int32Array(n);
+      var need = Math.max(ENOUGH, Math.ceil(n * 0.4));
+      for (var x = 0; x < x1; x++) {
+        var o = (y * w + x) * 4;
+        for (var k = 0; k < n; k++) at[k] = o + seen[k].shift * row;
+        if (n - near(frames, at, n, out, o) < need) continue;
+        for (var q = 0; q < n; q++) {
+          if (sameColor(frames[q], at[q], out, o) || near(frames, at, n, frames[q], at[q]) < need) continue;
+          mask[y * w + x] = 1;
+          for (var c = 0; c < 3; c++) fix[o + c] = frames[q][at[q] + c];
+          break;
+        }
+      }
+    }
+    var most = Math.round(w * 0.09);
+    var gap = Math.max(2, Math.round(w * 0.004));
+    for (var i = top * w; i < bottom * w; i++) {
+      if (mask[i] !== 1) continue;
+      var spot = [i];
+      mask[i] = 2;
+      var box = { x0: w, x1: 0, y0: base.h, y1: 0 };
+      for (var s = 0; s < spot.length; s++) {
+        var px = spot[s] % w;
+        var py = (spot[s] - px) / w;
+        box = { x0: Math.min(box.x0, px), x1: Math.max(box.x1, px), y0: Math.min(box.y0, py), y1: Math.max(box.y1, py) };
+        for (var b = Math.max(top, py - gap); b <= Math.min(bottom - 1, py + gap); b++) {
+          for (var a = Math.max(0, px - gap); a <= Math.min(w - 1, px + gap); a++) {
+            if (mask[b * w + a] !== 1) continue;
+            mask[b * w + a] = 2;
+            spot.push(b * w + a);
+          }
+        }
+      }
+      if (box.x1 - box.x0 > most || box.y1 - box.y0 > most || spot.length < w * 0.02) continue;
+      if (roughness(out, fix, spot, w, true) > roughness(out, fix, spot, w, false) * 0.6) continue;
+      spot.forEach(function (j) { for (var c = 0; c < 3; c++) out[j * 4 + c] = fix[j * 4 + c]; });
+    }
+  }
+
+  // How strongly the colors change from pixel to pixel in and around a spot, with or without the fix.
+  function roughness(out, fix, spot, w, fixed) {
+    var inside = new Set(spot);
+    function value(j, c) { return fixed && inside.has(j) ? fix[j * 4 + c] : out[j * 4 + c]; }
+    var sum = 0;
+    spot.forEach(function (j) {
+      [j - 1, j + 1, j - w, j + w].forEach(function (m) {
+        for (var c = 0; c < 3; c++) sum += Math.abs(value(j, c) - value(m, c));
+      });
+    });
+    return sum;
+  }
+
+  function cleanScreen(base) {
+    var w = base.w;
+    var h = base.h;
+    var seg = base.segment;
+    var others = seg.samples.filter(function (k) { return k.w === w && k.h === h; });
+    var late = others.filter(function (k) { return k.time - seg.start >= FADE_MS; });
+    var area = listArea(seg);
+    var top = area ? area.from : h;
+    var bottom = area ? area.to : h;
+    var still = (late.length >= ENOUGH ? late : others).map(function (k) { return { frame: k, shift: 0 }; });
+    var scrolled = !area ? [] : others.map(function (k) {
+      return k === base ? { frame: k, shift: 0 } : align(base, k, area);
+    }).filter(Boolean);
+    // Screens with the list in the same place are right for any row, also where it is not certain what scrolls.
+    var samePlace = scrolled.filter(function (v) { return v.shift === 0; });
+    var fixed = fixedRows(base, others, !area);
+    var tabs = Math.min(top, seg.top);
+    // The scrollbar does not move along with the list. The page removes it, and has to see it where it was.
+    var bar0 = Math.round(w * 0.955);
+    var bar1 = Math.round(w * 0.98);
+    var out = new Uint8ClampedArray(base.d);
+    var mask = new Uint8Array(w * h);
+    // Only rows that are certain not to scroll use every screen.
+    function outside(from, to) {
+      for (var y = from; y < to;) {
+        var end = y + 1;
+        while (end < to && fixed[end] === fixed[y]) end++;
+        strip(base, out, mask, y, end, 0, w, fixed[y] ? still : samePlace, 0, h);
+        y = end;
+      }
+    }
+    for (var from = 0; from < h; from += STRIP) {
+      var to = Math.min(h, from + STRIP);
+      // A strip never mixes rows that scroll with rows that do not.
+      var a = Math.max(from, Math.min(to, top));
+      var b = Math.max(a, Math.min(to, bottom));
+      var t = Math.max(from, Math.min(to, tabs));
+      strip(base, out, mask, from, t, 0, w, still, 0, h);
+      outside(t, a);
+      strip(base, out, mask, a, b, 0, bar0, scrolled, top, bottom);
+      strip(base, out, mask, a, b, bar0, bar1, samePlace, top, bottom);
+      strip(base, out, mask, a, b, bar1, w, scrolled, top, bottom);
+      outside(b, to);
+    }
+    keepEdges(base, out, mask);
+    if (area) dropPointer(base, out, scrolled, Math.max(1, top), Math.min(h - 1, bottom));
+    return out;
+  }
+
+  // looking at the window
+  var canvas = new OffscreenCanvas(1, 1);
+  var ctx = canvas.getContext('2d', { willReadFrequently: true });
+  var place = null; // where the dialog is
+  var candidate = null;
+  var lastLook = -1e9;
+  var sawPicture = false;
+  var told = '';
+  var done = false;
+
+  function read(image, x, y, w, h) {
+    if (canvas.width !== w || canvas.height !== h) {
+      canvas.width = w;
+      canvas.height = h;
+    }
+    ctx.drawImage(image, x, y, w, h, 0, 0, w, h);
+    return ctx.getImageData(0, 0, w, h).data;
+  }
+
+  function isClose(a, b) {
+    return !!a && !!b && ['x', 'y', 'w', 'h', 'fw', 'fh'].every(function (k) { return Math.abs(a[k] - b[k]) <= 2; });
+  }
+
+  function look(image, fw, fh, now) {
+    if (place && place.fw === fw && place.fh === fh) {
+      var part = read(image, place.x, place.y, place.w, place.h);
+      if (titleAt(part, place.w, place.title)) {
+        addScreen(part, place.w, place.h, place.title, now);
+        return;
+      }
+    }
+    var d = read(image, 0, 0, fw, fh);
+    if (!sawPicture) for (var i = 0; i < d.length && !sawPicture; i += 404) sawPicture = d[i] + d[i + 1] + d[i + 2] > 60;
+    var found = locate(d, fw, fh);
+    // While the dialog opens or closes it changes size, so wait until it stays in one place.
+    if (found && isClose(found, candidate)) {
+      if (!isClose(found, place)) {
+        place = found;
+        segment = null;
+      }
+      addScreen(read(image, place.x, place.y, place.w, place.h), place.w, place.h, place.title, now);
+    }
+    candidate = found;
+  }
+
+  function onImage(image, w, h) {
+    var now = performance.now();
+    if (done || now - lastLook < LOOK_MS) return;
+    lastLook = now;
+    look(image, w, h, now);
+    tell();
+  }
+
+  function tell() {
+    var kept = segments.reduce(function (sum, seg) { return sum + keptOf(seg).length; }, 0);
+    var text = (place ? 1 : 0) + ' ' + kept + ' ' + tooFast;
+    if (text !== told) postMessage({ found: !!place, kept: kept, tooFast: tooFast });
+    told = text;
+  }
+
+  // Browsers send nothing while the picture stands still, so the last screen counts again.
+  setInterval(function () {
+    if (done || !segment || !prev || performance.now() - lastLook < 150) return;
+    segment.end = performance.now();
+    keepIfNew(true);
+    tell();
+  }, 100);
+
+  async function readStream(stream) {
+    var reader = stream.getReader();
+    for (;;) {
+      var r = await reader.read();
+      if (r.done) return;
+      try {
+        onImage(r.value, r.value.displayWidth, r.value.displayHeight);
+      } finally {
+        r.value.close();
+      }
+    }
+  }
+
+  function stop() {
+    done = true;
+    var list = finish();
+    list.forEach(function (k, i) {
+      postMessage({ cleaning: i + 1, of: list.length });
+      var out = cleanScreen(k);
+      postMessage({ screen: out, w: k.w, h: k.h, spot: { scroll: segments.indexOf(k.segment), pos: k.pos } }, [out.buffer]);
+    });
+    postMessage({ finished: true, found: !!place, black: !sawPicture && !place, tooFast: tooFast });
+  }
+
+  onmessage = function (e) {
+    if (e.data.stream) readStream(e.data.stream).catch(function (err) { if (!done) setTimeout(function () { throw err; }); });
+    if (e.data.tick) {
+      setInterval(function () { if (!done) postMessage({ want: true }); }, LOOK_MS);
+    }
+    if (e.data.image) {
+      onImage(e.data.image, e.data.image.width, e.data.image.height);
+      e.data.image.close();
+    }
+    if (e.data.stop) stop();
+  };
+}
+
+// Asks for a window, watches it, and hands over the screens to join.
+var Live = (function () {
+  var supported = !!(navigator.mediaDevices && navigator.mediaDevices.getDisplayMedia && window.Worker && window.OffscreenCanvas && window.createImageBitmap);
+
+  // onNews gets { found, kept, tooFast } while watching and { cleaning, of } afterwards.
+  // onDone gets { screens, found, black, tooFast } or { failed: true }. Resolves to a function that stops watching.
+  async function start(onNews, onDone) {
+    var media = await navigator.mediaDevices.getDisplayMedia({
+      video: { displaySurface: 'window', cursor: 'never', frameRate: { ideal: 30 } },
+      audio: false,
+      selfBrowserSurface: 'exclude',
+      surfaceSwitching: 'exclude'
+    });
+    var track = media.getVideoTracks()[0];
+    var url = URL.createObjectURL(new Blob(['var Finder = (' + makeFinder + ')();(' + liveWorker + ')()'], { type: 'text/javascript' }));
+    var worker = new Worker(url);
+    URL.revokeObjectURL(url);
+    var screens = [];
+    var video = null;
+    var asking = false;
+    var stopping = false;
+
+    function end(result) {
+      track.stop();
+      worker.terminate();
+      if (video) video.srcObject = null;
+      if (onDone) onDone(result);
+      onDone = null;
+    }
+    function stop() {
+      if (stopping) return;
+      stopping = true;
+      worker.postMessage({ stop: true });
+      track.stop();
+    }
+    worker.onerror = function () { end({ failed: true }); };
+    worker.onmessage = async function (e) {
+      var m = e.data;
+      if (m.screen) {
+        var c = makeCanvas(m.w, m.h);
+        c.getContext('2d', { willReadFrequently: true }).putImageData(new ImageData(m.screen, m.w, m.h), 0, 0);
+        screens.push({ canvas: c, spot: m.spot });
+      } else if (m.finished) {
+        end({ screens: screens, found: m.found, black: m.black, tooFast: m.tooFast });
+      } else if (m.want) {
+        if (asking || stopping || !video.videoWidth) return;
+        asking = true;
+        try {
+          var image = await createImageBitmap(video);
+          worker.postMessage({ image: image }, [image]);
+        } catch (err) {}
+        asking = false;
+      } else {
+        onNews(m);
+      }
+    };
+    // The person can also stop from the browser's own bar, or close the game.
+    track.addEventListener('ended', stop);
+
+    // Reading the window directly keeps working while this page is hidden. Other browsers go through a video.
+    if (window.MediaStreamTrackProcessor) {
+      var stream = new MediaStreamTrackProcessor({ track: track }).readable;
+      worker.postMessage({ stream: stream }, [stream]);
+    } else {
+      video = document.createElement('video');
+      video.muted = true;
+      video.srcObject = media;
+      video.play().catch(function () {});
+      worker.postMessage({ tick: true });
+    }
+    return stop;
+  }
+
+  return { supported: supported, start: start };
+})();
+</script>
+<script>
+(function () {
+  var sources = [];
+  var token = 0; // changes when a new run starts, so older work stops
+  var renderId = 0; // changes when an option is switched, so only the newest image is shown
+  var clears = 0; // changes on Clear all, so files still loading are dropped
+  var analysis = null;
+  var norm = null;
+  var blob = null;
+  var blobUrl = null;
+  var downloads = null;
+  var fnameEdited = false;
+  var points = null; // effective skill points of this stitch, once read
+  var loadNote = '';
+
+  function $(id) {
+    return document.getElementById(id);
+  }
+  var els = {
+    file: $('file'),
+    clear: $('clear'),
+    strip: $('strip'),
+    stripEmpty: $('strip-empty'),
+    optCols1: $('opt-cols1'),
+    optCols2: $('opt-cols2'),
+    optFrame: $('opt-frame'),
+    optCrop: $('opt-crop'),
+    optScroll: $('opt-scroll'),
+    optSeams: $('opt-seams'),
+    optPoints: $('opt-points'),
+    fname: $('fname'),
+    fnameNote: $('fname-note'),
+    save: $('save'),
+    share: $('share'),
+    copy: $('copy'),
+    copyLabel: $('copy-label'),
+    status: $('status'),
+    out: $('out'),
+    frame: $('frame'),
+    seamLayer: $('seam-layer'),
+    empty: $('empty'),
+    statShots: $('stat-shots'),
+    statSize: $('stat-size'),
+    statRemoved: $('stat-removed'),
+    statPoints: $('stat-points'),
+    pointsNote: $('points-note'),
+    pointsBox: $('points-box'),
+    pointsList: $('points-list'),
+    drop: $('drop')
+  };
+
+  function pause() {
+    return new Promise(function (resolve) {
+      setTimeout(resolve, 0);
+    });
+  }
+
+  function setStatus(text, isError) {
+    els.status.textContent = text;
+    els.status.className = isError ? 'status err' : 'status';
+  }
+
+  function plural(n, word) {
+    return n + ' ' + word + (n === 1 ? '' : 's');
+  }
+
+  function fmt(n) {
+    return Number(n).toLocaleString('en-US');
+  }
+
+  // loading images
+  function viaImage(file) {
+    return new Promise(function (resolve, reject) {
+      var url = URL.createObjectURL(file);
+      var img = new Image();
+      img.onload = function () {
+        URL.revokeObjectURL(url);
+        resolve(img);
+      };
+      img.onerror = function () {
+        URL.revokeObjectURL(url);
+        reject(new Error('decode'));
+      };
+      img.src = url;
+    });
+  }
+
+  function decode(file) {
+    if (window.createImageBitmap) {
+      return window.createImageBitmap(file).catch(function () {
+        return viaImage(file);
+      });
+    }
+    return viaImage(file);
+  }
+
+  function toCanvas(drawable) {
+    var w = drawable.naturalWidth || drawable.width;
+    var h = drawable.naturalHeight || drawable.height;
+    var c = makeCanvas(w, h);
+    c.getContext('2d', { willReadFrequently: true }).drawImage(drawable, 0, 0);
+    if (drawable.close) drawable.close();
+    return c;
+  }
+
+  // A screenshot of the whole PC game window shows much more than the dialog. Only the dialog is used then.
+  function cutDialog(canvas) {
+    var d = canvas.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, canvas.width, canvas.height).data;
+    var f = Finder.locate(d, canvas.width, canvas.height);
+    return f && f.w < canvas.width * 0.8 ? cropCanvas(canvas, f.x, f.y, f.w, f.h) : canvas;
+  }
+
+  // spot is only known for screens from live capture.
+  function addSource(canvas, spot) {
+    var thumb = cropCanvas(canvas, 0, 0, canvas.width, canvas.height, 96, Math.max(1, Math.round((96 * canvas.height) / canvas.width)));
+    sources.push({ raw: canvas, thumb: thumb, spot: spot });
+  }
+
+  function imagesFrom(list) {
+    return Array.from(list || []).filter(function (f) {
+      return /^image\//.test(f.type) || /\.(png|jpe?g|webp|heic)$/i.test(f.name);
+    });
+  }
+
+  async function addFiles(fileList) {
+    var files = imagesFrom(fileList);
+    if (!files.length) {
+      setStatus('Those files are not images. Choose PNG or JPEG screenshots.', true);
+      return;
+    }
+    token++;
+    var myClears = clears;
+    var failed = 0;
+    for (var i = 0; i < files.length; i++) {
+      setStatus('Loading screenshot ' + (i + 1) + ' of ' + files.length);
+      await pause();
+      var canvas = null;
+      try {
+        canvas = cutDialog(toCanvas(await decode(files[i])));
+      } catch (e) {
+        failed++;
+      }
+      if (myClears !== clears) return;
+      if (canvas) addSource(canvas);
+    }
+    run(failed ? plural(failed, 'file') + ' could not be read.' : '');
+  }
+
+  // stitching
+  function lumaOf(canvas) {
+    if (!canvas.luma) {
+      var data = canvas.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, canvas.width, canvas.height).data;
+      canvas.luma = Stitch.lumaFromRGBA(data, canvas.width * canvas.height);
+    }
+    return canvas.luma;
+  }
+
+  // Brings all shots to the same W by H, by cropping or scaling. Shots that already fit are used as they are.
+  function normalize() {
+    var raws = sources.map(function (s) { return s.raw; });
+    var aligned = Stitch.alignDialogs(raws, raws.map(lumaOf));
+    if (aligned) return aligned;
+    var plan = Stitch.fitPlan(
+      raws.map(lumaOf),
+      raws.map(function (c) { return c.width; }),
+      raws.map(function (c) { return c.height; })
+    );
+    if (plan.error) return plan;
+    var W = plan.W;
+    var H = plan.H;
+    var canvases = raws.map(function (r, i) {
+      if (r.width === W && r.height === H) return r;
+      if (!plan.crops) return cropCanvas(r, 0, 0, r.width, r.height, W, H);
+      return cropCanvas(r, plan.crops[i].sx, plan.crops[i].sy, W, H);
+    });
+    return { W: W, H: H, canvases: canvases };
+  }
+
+  function clearResult() {
+    blob = null;
+    if (blobUrl) URL.revokeObjectURL(blobUrl);
+    blobUrl = null;
+    els.out.removeAttribute('src');
+    els.seamLayer.textContent = '';
+    els.frame.hidden = true;
+    els.empty.hidden = false;
+    els.save.disabled = true;
+    els.share.hidden = true;
+    els.copy.hidden = true;
+    els.optFrame.disabled = false;
+    els.statShots.textContent = 'none';
+    els.statSize.textContent = 'none';
+    els.statRemoved.textContent = 'none';
+    showPoints(null);
+  }
+
+  // result is null, { reading: true }, { problem } or { total, items }.
+  function showPoints(result) {
+    points = result && result.items ? result : null;
+    els.statPoints.textContent = points ? fmt(points.total) : result ? (result.reading ? 'reading' : 'not shown') : 'none';
+    els.pointsNote.textContent = (result && result.problem) || '';
+    els.pointsNote.hidden = !els.pointsNote.textContent;
+    els.pointsBox.hidden = !points;
+    els.pointsList.textContent = '';
+    (points ? points.items : []).forEach(function (s) {
+      var li = document.createElement('li');
+      var cost = document.createElement('span');
+      cost.textContent = fmt(s.cost);
+      li.appendChild(cost);
+      li.appendChild(document.createTextNode(s.name));
+      els.pointsList.appendChild(li);
+    });
+  }
+
+  function showSeams() {
+    els.seamLayer.hidden = !els.optSeams.checked;
+  }
+
+  function renderFailed() {
+    clearResult();
+    setStatus('Stitching failed. Try fewer screenshots or smaller ones.', true);
+  }
+
+  // prefix is a problem from loading the files; it is shown ahead of whatever happens next.
+  async function run(prefix) {
+    var my = ++token;
+    function check() {
+      if (my !== token) throw new Error('cancelled');
+    }
+    function stop(text, isError) {
+      clearResult();
+      setStatus(prefix ? prefix + ' ' + text : text, isError || !!prefix);
+    }
+    analysis = null;
+    norm = null;
+    loadNote = prefix || '';
+    showPoints(null);
+    renderStrip();
+    if (sources.length < 2) {
+      stop(sources.length ? 'Add at least one more screenshot.' : 'Add screenshots to begin.');
+      return;
+    }
+    try {
+      setStatus('Reading screenshots');
+      await pause();
+      check();
+      norm = normalize();
+      if (norm.error) return stop(norm.error, true);
+      var lums = [];
+      for (var i = 0; i < norm.canvases.length; i++) {
+        lums.push(lumaOf(norm.canvases[i]));
+        await pause();
+        check();
+      }
+      var an = await Stitch.analyze(norm.canvases, lums, norm.W, norm.H, function (msg) {
+        check();
+        setStatus(msg);
+        return pause();
+      }, sources.map(function (s) { return s.spot; }));
+      check();
+      if (an.error) return stop(an.error, true);
+      analysis = an;
+      renderStrip();
+      await render();
+      check();
+      autoName(my).then(function () { return readPoints(my); });
+    } catch (e) {
+      if (my === token) renderFailed();
+    }
+  }
+
+  // Reads the skills and adds their total to the image. The stitched image is already usable while this runs.
+  async function readPoints(my) {
+    if (my !== token) return;
+    var result;
+    showPoints({ reading: true });
+    try {
+      var out = Stitch.compose(norm.canvases, analysis, { autoCrop: true, cleanScrollbar: true, columns: 1 });
+      result = await Points.read(out, function () { return my === token; });
+    } catch (e) {
+      result = { problem: 'Could not load what is needed to add up the skills. It needs an internet connection.' };
+    }
+    if (my !== token) return;
+    showPoints(result);
+    if (!points || !els.optPoints.checked) return;
+    try {
+      await document.fonts.load("600 40px 'IBM Plex Sans'");
+    } catch (e) {}
+    if (my === token) render().catch(renderFailed);
+  }
+
+  async function render() {
+    var my = token;
+    var id = ++renderId;
+    var out = Stitch.compose(norm.canvases, analysis, {
+      keepFrame: els.optFrame.checked,
+      cleanScrollbar: els.optScroll.checked,
+      autoCrop: els.optCrop.checked,
+      columns: els.optCols2.checked ? 2 : 1,
+      addLine: points && els.optPoints.checked ? function (canvas, y) { return Points.addLine(canvas, y, points.total); } : null
+    });
+    var b = out && await new Promise(function (resolve) {
+      out.canvas.toBlob(resolve, 'image/png');
+    });
+    // Skip the result if a newer run or a newer option change has started since.
+    if (my !== token || id !== renderId) return;
+    if (!b) {
+      clearResult();
+      setStatus('That image is too large for this device. Remove a few screenshots.', true);
+      return;
+    }
+    blob = b;
+    if (blobUrl) URL.revokeObjectURL(blobUrl);
+    blobUrl = URL.createObjectURL(blob);
+    els.out.src = blobUrl;
+    els.frame.hidden = false;
+    els.frame.classList.toggle('two', out.columns === 2);
+    els.empty.hidden = true;
+    els.save.disabled = false;
+    els.share.hidden = !canShareFile();
+    els.copy.hidden = !canCopyImage;
+    els.save.classList.toggle('primary', els.share.hidden && els.copy.hidden);
+
+    // Auto-crop always keeps the title bar, so the header option has no effect while it is on.
+    els.optFrame.disabled = out.cropped;
+    els.seamLayer.textContent = '';
+    showSeams();
+    out.seams.forEach(function (s, k) {
+      var line = document.createElement('div');
+      line.className = 'seam';
+      line.style.top = (s.y / out.total) * 100 + '%';
+      line.style.left = (s.x / out.width) * 100 + '%';
+      line.style.width = (s.w / out.width) * 100 + '%';
+      var tag = document.createElement('span');
+      tag.textContent = 'join ' + (k + 1);
+      line.appendChild(tag);
+      els.seamLayer.appendChild(line);
+    });
+
+    els.statShots.textContent = analysis.order.length + ' of ' + sources.length;
+    els.statSize.textContent = fmt(out.width) + ' x ' + fmt(out.total) + ' px';
+    els.statRemoved.textContent = fmt(out.removed) + ' px';
+
+    var notes = [];
+    if (loadNote) notes.push(loadNote);
+    notes.push('Joined ' + plural(analysis.order.length, 'screenshot') + ' into one image.');
+    if (analysis.sections) notes.push('Found ' + analysis.sections.length + ' tabs and stacked them in the order the game shows them.');
+    if (out.legacyCut) notes.push('Left out the Legacy Umamusume block, because Inspiration already shows it.');
+    var dups = analysis.skipped.filter(function (s) { return s.reason === 'duplicate'; }).length;
+    var lost = analysis.skipped.length - dups;
+    if (dups) notes.push(plural(dups, 'duplicate') + ' left out.');
+    if (lost) notes.push(plural(lost, 'screenshot') + ' left out because it did not overlap the others.');
+    if (els.optCrop.checked) {
+      notes.push(out.cropped
+        ? 'Auto-cropped to the dialog: title bar at the top, white edges on the sides, and the Close button removed.'
+        : 'Auto-crop found no green title bar, so nothing was cropped.');
+    }
+    if (els.optCols2.checked && out.columns === 1) notes.push('Could not split this one cleanly, so it stayed at 1 column.');
+    if (out.gap) notes.push('Some content between two shots is missing. Scroll less between shots.');
+    setStatus(notes.join(' '), out.gap || lost > 0);
+  }
+
+  // strip of screenshots
+  function renderStrip() {
+    els.strip.textContent = '';
+    els.stripEmpty.hidden = sources.length > 0;
+    var items = [];
+    if (analysis) {
+      analysis.order.forEach(function (i) {
+        items.push({ idx: i, note: fmt(analysis.offsets[i]) + ' px', skipped: false });
+      });
+      analysis.skipped.forEach(function (s) {
+        items.push({ idx: s.index, note: s.reason === 'duplicate' ? 'duplicate, left out' : 'no overlap, left out', skipped: true });
+      });
+    } else {
+      sources.forEach(function (s, i) {
+        items.push({ idx: i, note: '', skipped: false });
+      });
+    }
+    items.forEach(function (item, pos) {
+      var src = sources[item.idx];
+      var li = document.createElement('li');
+      li.className = 'shot' + (item.skipped ? ' skipped' : '');
+      src.thumb.setAttribute('role', 'img');
+      src.thumb.setAttribute('aria-label', 'Screenshot ' + (pos + 1));
+      li.appendChild(src.thumb);
+      var meta = document.createElement('div');
+      meta.className = 'meta';
+      var n = document.createElement('span');
+      n.className = 'idx';
+      n.textContent = String(pos + 1);
+      var t = document.createElement('span');
+      t.className = 'pos';
+      t.textContent = item.note;
+      meta.appendChild(n);
+      meta.appendChild(t);
+      li.appendChild(meta);
+      var rm = document.createElement('button');
+      rm.type = 'button';
+      rm.className = 'rm';
+      rm.textContent = 'Remove';
+      rm.setAttribute('aria-label', 'Remove screenshot ' + (pos + 1));
+      rm.addEventListener('click', function () {
+        sources.splice(item.idx, 1);
+        if (!sources.length) resetName();
+        run();
+      });
+      li.appendChild(rm);
+      els.strip.appendChild(li);
+    });
+  }
+
+  // events
+  els.file.addEventListener('change', function () {
+    var files = Array.from(els.file.files);
+    els.file.value = '';
+    if (files.length) addFiles(files);
+  });
+
+  els.clear.addEventListener('click', function () {
+    clears++;
+    sources = [];
+    resetName();
+    run();
+  });
+
+  [els.optCols1, els.optCols2, els.optFrame, els.optCrop, els.optScroll, els.optPoints].forEach(function (el) {
+    el.addEventListener('change', function () {
+      if (analysis) render().catch(renderFailed);
+    });
+  });
+
+  els.optSeams.addEventListener('change', showSeams);
+
+  function currentFile() {
+    return (Namer.safeFileName(els.fname.value) || 'stitched') + '.png';
+  }
+
+  function setNameNote(text) {
+    els.fnameNote.textContent = text;
+    els.fnameNote.hidden = !text;
+  }
+
+  // Forgets a typed name, so the next set of screenshots is named automatically again.
+  function resetName() {
+    fnameEdited = false;
+    els.fname.value = 'stitched';
+    setNameNote('');
+  }
+
+  els.fname.addEventListener('input', function () {
+    fnameEdited = true;
+    setNameNote('');
+  });
+
+  // Reads the character name and score from the dialog header and uses them as the file name.
+  // Small captures can misread, so up to three shots are read and the answer two of them agree on is used.
+  async function autoName(my) {
+    if (fnameEdited) return;
+    // Shots that were only cropped to fit are read in their original form, because cropping can cut the title bar.
+    var shots = analysis.order.map(function (i) { return norm.aligned ? norm.canvases[i] : sources[i].raw; })
+      .sort(function (p, q) { return q.width - p.width; })
+      .slice(0, 3);
+    var tops = shots.map(function (c) { return Stitch.findTitleTop(c, Math.floor(c.height * 0.5)); });
+    if (tops[0] < 0) {
+      resetName();
+      return;
+    }
+    setNameNote('Reading the name and score from the screenshot');
+    var worker = null;
+    try {
+      worker = await Namer.start();
+      var reads = [];
+      var found = null;
+      for (var k = 0; k < shots.length && !found; k++) {
+        if (my !== token || fnameEdited) return;
+        if (tops[k] < 0) continue;
+        var r = await Namer.read(worker, shots[k], tops[k]);
+        if (!r.label) continue;
+        reads.forEach(function (prev) {
+          if (prev.name === r.name) found = !(r.name && r.score) && prev.score ? prev : r;
+        });
+        reads.push(r);
+      }
+      if (my !== token || fnameEdited) return;
+      found = found || reads.find(function (r) { return r.name && r.score; }) || reads[0];
+      if (found) {
+        els.fname.value = found.label;
+        setNameNote(found.name && found.score ? 'Named from the screenshot. Check it before saving.' : 'Only part of the name could be read. Check it before saving.');
+      } else {
+        els.fname.value = 'stitched';
+        setNameNote('Could not read the name or score. Type a file name if you want one.');
+      }
+    } catch (e) {
+      if (my !== token || fnameEdited) return;
+      els.fname.value = 'stitched';
+      setNameNote('Could not read the name. It needs an internet connection the first time. Type a file name if you want one.');
+    } finally {
+      if (worker) worker.terminate();
+    }
+  }
+
+  function pngFile() {
+    return new File([blob], currentFile(), { type: 'image/png' });
+  }
+
+  function canShareFile() {
+    try {
+      if (!blob || !navigator.share || !navigator.canShare) return false;
+      return navigator.canShare({ files: [pngFile()] });
+    } catch (e) {
+      return false;
+    }
+  }
+
+  function browserDownload() {
+    var a = document.createElement('a');
+    a.href = blobUrl;
+    a.download = currentFile();
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setStatus('Download started. If nothing was saved, press and hold the image to save it.');
+  }
+
+  els.save.addEventListener('click', async function () {
+    if (!blob) return;
+    if (downloads) {
+      try {
+        var fileName = currentFile();
+        await downloads.save({ filename: fileName, data: blob });
+        setStatus('Saved ' + fileName + '.');
+        return;
+      } catch (e) {
+        if (e && e.code === 'declined') {
+          setStatus('Save cancelled.');
+          return;
+        }
+      }
+    }
+    browserDownload();
+  });
+
+  els.share.addEventListener('click', async function () {
+    if (!blob) return;
+    try {
+      await navigator.share({ files: [pngFile()], title: 'Stitched screenshot' });
+    } catch (e) {
+      if (!e || e.name !== 'AbortError') setStatus('Sharing is not available here. Use Save PNG instead.', true);
+    }
+  });
+
+  // Copies the stitched image so it can be pasted straight into Discord or another chat.
+  var canCopyImage = !!(window.ClipboardItem && navigator.clipboard && navigator.clipboard.write && window.isSecureContext);
+  var copyIdle = els.copyLabel.innerHTML;
+  var copyTimer = 0;
+  function copyFeedback(ok) {
+    els.copy.classList.toggle('done', ok);
+    els.copyLabel.innerHTML = ok ? 'Copied<small>Now paste it in your chat</small>' : copyIdle;
+    clearTimeout(copyTimer);
+    if (ok) copyTimer = setTimeout(function () { copyFeedback(false); }, 2500);
+  }
+  els.copy.addEventListener('click', async function () {
+    if (!blob) return;
+    var png = blob;
+    try {
+      // A promise keeps Safari happy; Chrome accepts it too.
+      await navigator.clipboard.write([new ClipboardItem({ 'image/png': Promise.resolve(png) })]);
+      copyFeedback(true);
+    } catch (e) {
+      try {
+        await navigator.clipboard.write([new ClipboardItem({ 'image/png': png })]);
+        copyFeedback(true);
+      } catch (e2) {
+        setStatus('This browser would not copy the image. Use Share or Save PNG instead.', true);
+      }
+    }
+  });
+
+  ['dragenter', 'dragover'].forEach(function (name) {
+    els.drop.addEventListener(name, function (e) {
+      e.preventDefault();
+      els.drop.classList.add('over');
+    });
+  });
+  ['dragleave', 'drop'].forEach(function (name) {
+    els.drop.addEventListener(name, function (e) {
+      e.preventDefault();
+      els.drop.classList.remove('over');
+    });
+  });
+  els.drop.addEventListener('drop', function (e) {
+    if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length) addFiles(e.dataTransfer.files);
+  });
+
+  // Only present when the page runs inside Claude; everywhere else Save uses a normal browser download.
+  try {
+    window.claude.use('downloads').then(function (d) { downloads = d; }, function () {});
+  } catch (e) {}
+
+  // paste and device-aware hints
+  var finePointer = false;
+  try { finePointer = !window.matchMedia('(hover: none) and (pointer: coarse)').matches; } catch (e) { finePointer = true; }
+  var isMac = /Mac|iPhone|iPad/.test(navigator.platform || '') && !/iPhone|iPad/.test(navigator.userAgent || '');
+
+  document.addEventListener('paste', function (e) {
+    var t = e.target;
+    if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA')) return;
+    var files = imagesFrom(e.clipboardData && e.clipboardData.files);
+    if (!files.length) return;
+    e.preventDefault();
+    addFiles(files);
+  });
+
+  var pasteBtn = $('paste');
+  if (navigator.clipboard && typeof navigator.clipboard.read === 'function') {
+    pasteBtn.hidden = false;
+    pasteBtn.addEventListener('click', async function () {
+      try {
+        var items = await navigator.clipboard.read();
+        var found = [];
+        for (var i = 0; i < items.length; i++) {
+          for (var j = 0; j < items[i].types.length; j++) {
+            var type = items[i].types[j];
+            if (/^image\//.test(type)) {
+              var b = await items[i].getType(type);
+              found.push(new File([b], 'pasted-' + Date.now() + '-' + i + '.png', { type: type }));
+              break;
+            }
+          }
+        }
+        if (found.length) addFiles(found);
+        else setStatus('No image on the clipboard. Take a screenshot to the clipboard first, then press Paste.', true);
+      } catch (err) {
+        setStatus('Could not read the clipboard. Click on this page and press ' + (isMac ? 'Cmd+V' : 'Ctrl+V') + ' instead.', true);
+      }
+    });
+  }
+
+  // live capture, on computers only
+  var LIVE_IDLE = 'Pick the game window, open Umamusume Details and scroll through each tab you want. Then come back here and press Stop. This replaces the screenshots below.';
+  var liveBtn = $('live-btn');
+  var liveNote = $('live-note');
+  var stopLive = null;
+
+  function liveIdle(text) {
+    stopLive = null;
+    liveBtn.disabled = false;
+    liveBtn.textContent = 'Capture the game live';
+    liveBtn.classList.remove('on');
+    liveNote.textContent = text || LIVE_IDLE;
+  }
+
+  function liveNews(m) {
+    if (m.cleaning) liveNote.textContent = 'Cleaning screen ' + m.cleaning + ' of ' + m.of;
+    else if (!m.found) liveNote.textContent = 'Watching. Open Umamusume Details in the game.';
+    else liveNote.textContent = 'Watching. Scroll slowly from top to bottom, and move the mouse off the list at the end of each tab. Then press Stop. ' + plural(m.kept, 'screen') + ' kept.' + (m.tooFast ? ' One scroll was too fast to follow, so go over that part again.' : '');
+  }
+
+  function liveDone(r) {
+    if (r.failed) return liveIdle('Live capture stopped because of a problem. Try again, or upload screenshots instead.');
+    if (r.black) return liveIdle('The browser only got a black picture of that window. Switch the game from full screen to a window and try again.');
+    if (!r.found) return liveIdle('The Umamusume Details dialog was not seen. Pick the game window, and open the dialog while capturing.');
+    if (!r.screens.length) return liveIdle('Stopped before a full screen was seen. Leave the dialog open for a moment and try again.');
+    liveIdle();
+    clears++;
+    sources = [];
+    resetName();
+    r.screens.forEach(function (s) { addSource(s.canvas, s.spot); });
+    if (r.screens.length < 2) run('Only one screen was seen. Scroll through the list while capturing.');
+    else run(r.tooFast ? 'One scroll was too fast to follow, so check that nothing is missing.' : '');
+  }
+
+  if (Live.supported && finePointer) {
+    $('live').hidden = false;
+    liveIdle();
+    liveBtn.addEventListener('click', async function () {
+      liveBtn.disabled = true;
+      if (stopLive) {
+        stopLive();
+        return;
+      }
+      liveNote.textContent = 'Pick the game window in the list your browser shows.';
+      try {
+        var stop = await Live.start(liveNews, liveDone);
+        stopLive = stop;
+        liveBtn.disabled = false;
+        liveBtn.textContent = 'Stop';
+        liveBtn.classList.add('on');
+        liveNews({ found: false });
+      } catch (e) {
+        liveIdle(e && e.name === 'NotAllowedError' ? '' : 'This browser could not start live capture. Try Chrome or Edge.');
+      }
+    });
+  }
+
+  $('how').textContent = finePointer
+    ? 'On a computer: take a screenshot, click this page, then press ' + (isMac ? 'Cmd+V' : 'Ctrl+V') + ', or click Paste screenshot. Repeat for each shot.'
+    : 'On a phone: tap Upload screenshots and pick the shots from your gallery. Take them on the same screen, scrolling a bit less than a full screen each time.';
+
+  // start empty
+  clearResult();
+  renderStrip();
+  setStatus('Add screenshots to begin.');
+})();
+
+</script>
+</body>
+</html>
