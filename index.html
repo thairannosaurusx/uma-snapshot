@@ -1109,10 +1109,32 @@ var Stitch = (function () {
     ctx.fillStyle = '#ffffff';
     ctx.fillRect(0, 0, out.width, h);
     if (!ctx.getImageData(out.width - 1, h - 1, 1, 1).data[3]) return null;
-    // The shorter column is filled down to the bottom with its own last row, which is blank background.
+    // The shorter column is filled down to the bottom with its own background.
     function put(sy, sh, x) {
       ctx.drawImage(src, 0, sy, W, sh, x, 0, W, sh);
-      if (h > sh) ctx.drawImage(src, 0, sy + sh - 1, W, 1, x, sh, W, h - sh);
+      if (h > sh) ctx.drawImage(background(sy + sh), x, sh, W, h - sh);
+    }
+    // One blank row from just above the given row. Rows that show the edge of a cut off item would turn into streaks,
+    // so this takes the row with the most even color, and evens out what is left.
+    function background(end) {
+      var tall = Math.round(W * 0.15);
+      var d = src.getContext('2d').getImageData(0, end - tall, W, tall).data;
+      var best = tall - 1;
+      var most = 0;
+      for (var y = tall - 1; y >= 0 && most < 1; y--) {
+        var first = (y * W + Math.floor(W * 0.04)) * 4;
+        var even = !nearWhite(d, first) ? 0 : rowShare(d, W, y, 0.02, 0.94, 1, function (p, i) {
+          return Math.abs(p[i] - p[first]) + Math.abs(p[i + 1] - p[first + 1]) + Math.abs(p[i + 2] - p[first + 2]) < 5;
+        });
+        if (even > most) {
+          most = even;
+          best = y;
+        }
+      }
+      // Copied on its own, because stretching a part of a larger image mixes in the rows next to it.
+      var row = cropCanvas(src, 0, end - tall + best, W, 1);
+      if (most > 0.8) row.getContext('2d').drawImage(cropCanvas(row, Math.floor(W * 0.04), 0, 1, 1), Math.floor(W * 0.04), 0, Math.floor(W * 0.9), 1);
+      return row;
     }
     put(0, split, 0);
     put(split, H - split, x2);
