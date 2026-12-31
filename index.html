@@ -3376,7 +3376,7 @@ var Live = (function () {
 
   // The app only runs on Android. The page inside the app must not offer it again.
   var ua = navigator.userAgent || '';
-  if (/Android/.test(ua) && !/; wv\)/.test(ua) && !window.LatchOnApp) $('get-app').hidden = false;
+  if (/Android/.test(ua) && !/; wv\)/.test(ua) && !window.UmaSnapshotApp) $('get-app').hidden = false;
 
   // live capture, on computers only
   var LIVE_IDLE = 'Pick the game window, open Umamusume Details and scroll through each tab you want. Then come back here and press Stop. This replaces the screenshots below.';
