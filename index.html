@@ -93,7 +93,8 @@ h2 {
   outline-offset: 2px;
 }
 .note { margin: 0; padding: 8px 10px; background: #fdeee9; border-left: 3px solid #e5532d; font-size: 14px; }
-.live { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; padding-top: 14px; border-top: 1px solid #cfd7df; }
+.live, .get-app { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; padding-top: 14px; border-top: 1px solid #cfd7df; }
+.get-app .btn { text-decoration: none; }
 .live .btn.on { background: #a3250c; border-color: #a3250c; color: #ffffff; }
 .hint { margin: 0; font-size: 14px; color: #596675; }
 .strip {
@@ -196,6 +197,10 @@ h2 {
       <div class="live" id="live" hidden>
         <button class="btn" id="live-btn" type="button">Capture the game live</button>
         <p class="hint" id="live-note" role="status" aria-live="polite"></p>
+      </div>
+      <div class="get-app" id="get-app" hidden>
+        <a class="btn" href="https://github.com/thairannosaurusx/uma-snapshot/releases/latest/download/Uma-Snapshot.apk">Get the Android app</a>
+        <p class="hint">The app watches the game while you scroll, so you do not need to take screenshots. It needs Android 10 or newer. If your phone blocks the install, allow your browser to install unknown apps, then open the downloaded file again.</p>
       </div>
       <p class="hint" id="strip-empty" hidden>No screenshots yet. Pick two or more that overlap, in any order.</p>
       <p class="hint" id="how"></p>
@@ -3368,6 +3373,10 @@ var Live = (function () {
       }
     });
   }
+
+  // The app only runs on Android. The page inside the app must not offer it again.
+  var ua = navigator.userAgent || '';
+  if (/Android/.test(ua) && !/; wv\)/.test(ua) && !window.LatchOnApp) $('get-app').hidden = false;
 
   // live capture, on computers only
   var LIVE_IDLE = 'Pick the game window, open Umamusume Details and scroll through each tab you want. Then come back here and press Stop. This replaces the screenshots below.';
