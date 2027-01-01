@@ -1364,7 +1364,9 @@ var Stitch = (function () {
 // Reads the character name and score from the dialog header, to name the saved file.
 // Uses Tesseract (OCR) loaded from a CDN only when a title bar is found. Images stay on this device.
 var Namer = (function () {
-  var TESS_URL = 'https://cdn.jsdelivr.net/npm/tesseract.js@7.0.0/dist/tesseract.min.js';
+  // The text reader comes with the page, so no code is downloaded from another site.
+  var READER = new URL('reader/', location.href).href;
+  var TESS_URL = READER + 'tesseract.min.js';
   var loading = null;
 
   function loadTesseract() {
@@ -1515,7 +1517,7 @@ var Namer = (function () {
     var T = await loadTesseract();
     // Without errorHandler, a failed download would leave the page waiting forever.
     return new Promise(function (resolve, reject) {
-      T.createWorker('eng', 1, { errorHandler: reject }).then(resolve, reject);
+      T.createWorker('eng', 1, { errorHandler: reject, workerPath: READER + 'worker.min.js', corePath: READER, langPath: READER }).then(resolve, reject);
     });
   }
 
